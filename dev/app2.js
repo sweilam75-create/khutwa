@@ -29,7 +29,7 @@
 
   /* ---------- نموذج البيانات ---------- */
   function defaultSettings() {
-    return { mastery: { pct: 90, consecutive: 2, trials: 5, reviewDays: 14 } };
+    return { mastery: { pct: 90, consecutive: 2, trials: 5, reviewDays: 14 }, teacher: '', school: '' };
   }
 
 
@@ -89,7 +89,9 @@
       id: 'st' + Date.now() + Math.floor(Math.random() * 100),
       name: name, parentName: '',
       parentToken: token(24), parentKey: null,
-      skills: {}, /* "g:i" -> {hits:[[t,f,...]...], state:0..3, mastered:date} */
+      skills: {}, /* skillId -> {hits:[[t,f,...]...], state:0..3, mastered:date} */
+      tests: [], /* {date, kind, skillId, skill, stage, score, passed, trials} */
+      notes: [], /* ملاحظات المعلم {date, text} */
       log: [{ date: today(), type: 'إضافة', note: 'أضيف للتطبيق؛ بانتظار التشخيص الأولي.' }],
       lastActive: today()
     };
@@ -158,9 +160,11 @@
     data.classes.forEach(function (c) { c.students.forEach(function (s) { Object.defineProperty(s, '_class', { value: c, enumerable: false, writable: true, configurable: true }); out.push(s); }); });
     return out;
   }
+  function normStudent(s) { if (!s.tests) s.tests = []; if (!s.notes) s.notes = []; return s; }
+
   function findStudent(data, id) {
     var f = null;
-    allStudents(data).forEach(function (s) { if (s.id === id) f = s; });
+    allStudents(data).forEach(function (s) { normStudent(s); if (s.id === id) f = s; });
     return f;
   }
   function skillOf(s, g, i) {
@@ -228,6 +232,11 @@
     else k.state = 1;
     s.lastActive = today();
     var txt = score + '%';
+    s.tests.push({
+      date: today(), kind: 'جلسة تدريب', skillId: STAGES[g].skills[i].id,
+      skill: skillName(g, i), stage: STAGES[g].name,
+      score: score, passed: results.filter(Boolean).length, trials: results.length
+    });
     s.log.push({
       date: today(), type: allPass && !wasMastered ? 'إتقان' : 'تدريب',
       note: (allPass && !wasMastered ? 'أتقن مهارة' : 'تدريب على مهارة') + ' «' + skillName(g, i) + '» (' + STAGES[g].name + ') — ' + txt + (k.state === 3 ? ' — تحتاج مراجعة.' : '.')
@@ -400,8 +409,8 @@
   /* ---------- عناصر واجهة مشتركة ---------- */
   function topbar(active) {
     var links = [
-      ['#/', 'الرئيسية'], ['#/dashboard', 'لوحة التحكم'], ['#/students', 'الطلاب'],
-      ['#/skills', 'قاعدة المهارات'], ['#/diagnose', 'تشخيص جديد'], ['#/report', 'التقارير']
+      ['#/', 'الرئيسية'], ['#/dashboard', 'لوحة التحكم'], ['#/students', 'الطلاب'], ['#/classes', 'الفصول'],
+      ['#/skills', 'المهارات'], ['#/exercises', 'التدريبات'], ['#/report', 'التقارير'], ['#/settings', 'الإعدادات']
     ];
     var nav = '';
     links.forEach(function (l) {
@@ -491,7 +500,31 @@
       '<div class="stat"><b>' + data.classes.length + '</b><span>فصلًا</span></div>' +
       '<div class="stat"><b>' + masteredTotal + '</b><span>مهارة متقنة</span></div>' +
       '<div class="stat"><b>' + reviewCount + '</b><span>مهارة تحتاج مراجعة</span></div>' +
-      '</div>';
+      '</div>' +
+      '<div class="card"><h2>أقسام اللوحة</h2><div class="rows">' +
+      '<div class="rowline"><span>١ · الصفحة الرئيسية والإحصائيات</span><span class="badge green">أنت هنا</span></div>' +
+      '<div class="rowline"><span>٢ · إدارة الطلاب</span><a class="btn small ghost" href="#/students">فتح</a></div>' +
+      '<div class="rowline"><span>٣ · إدارة الفصول</span><a class="btn small ghost" href="#/classes">فتح</a></div>' +
+      '<div class="rowline"><span>٤ · الاختبارات التشخيصية</span><a class="btn small ghost" href="#/diagnose">فتح</a></div>' +
+      '<div class="rowline"><span>٥ · ملفات متابعة الطلاب</span><a class="btn small ghost" href="#/students">فتح</a></div>' +
+      '<div class="rowline"><span>٦ · سجل المهارات</span><a class="btn small ghost" href="#/skills">فتح</a></div>' +
+      '<div class="rowline"><span>٧ · البرامج العلاجية</span><a class="btn small ghost" href="#/programs">فتح</a></div>' +
+      '<div class="rowline"><span>٨ · تقارير التحسن</span><a class="btn small ghost" href="#/report">فتح</a></div>' +
+      '<div class="rowline"><span>٩ · إدارة التدريبات</span><a class="btn small ghost" href="#/exercises">فتح</a></div>' +
+      '<div class="rowline"><span>١٠ · إعدادات التطبيق</span><a class="btn small ghost" href="#/settings">فتح</a></div>' +
+      '</div></div>';
+
+    /* أحدث النشاطات */
+    var recent = [];
+    students.forEach(function (s) { s.log.forEach(function (e) { recent.push({ date: e.date, who: s.name, type: e.type, note: e.note, id: s.id }); }); });
+    recent.sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+    if (recent.length) {
+      h += '<div class="card"><h2>أحدث النشاطات</h2><ul class="clean">';
+      recent.slice(0, 8).forEach(function (e) {
+        h += '<li><span class="badge">' + esc(e.date) + '</span> <a href="#/student/' + e.id + '" style="color:var(--blue)">' + esc(e.who) + '</a> — ' + esc(e.note) + '</li>';
+      });
+      h += '</ul></div>';
+    }
 
     if (weakList.length) {
       h += '<div class="card"><h2>المهارات الأكثر احتياجًا في الفصل</h2><div class="rows">';
@@ -547,17 +580,22 @@
 
   function pageStudents(app) {
     var data = load();
-    var h = topbar('#/students') + '<div class="card"><h2>ملفات الطلاب</h2><div class="rows">';
+    var h = topbar('#/students') + '<div class="card"><h2>إدارة الطلاب</h2><div class="rows">';
     allStudents(data).forEach(function (s) {
       h += '<div class="rowline"><span>' + esc(s.name) + '<br><span class="muted">' + esc(s._class.name) + '</span></span>' +
         '<span class="badge green">' + overallPct(s) + '%</span>' +
-        '<a class="btn small ghost" href="#/student/' + s.id + '">الملف</a></div>';
+        '<a class="btn small ghost" href="#/student/' + s.id + '">الملف</a>' +
+        '<a class="btn small ghost" href="#/student-edit/' + s.id + '">تعديل</a>' +
+        '<button class="btn small ghost" data-del="' + s.id + '" style="color:var(--red)">حذف</button></div>';
     });
     h += '</div></div>' +
       '<div class="card"><h3>إضافة طالب (تجريبي)</h3>' +
       '<p class="muted">في النسخة الحقيقية تُضاف بيانات الطالب هنا. في النسخة التجريبية تكفي الأسماء الوهمية.</p>' +
-      '<div style="display:flex;gap:8px;margin-top:8px">' +
-      '<input id="newName" placeholder="اسم تجريبي" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:inherit">' +
+      '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">' +
+      '<input id="newName" placeholder="اسم تجريبي" style="flex:1;min-width:140px;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:inherit">' +
+      '<select id="newCls" style="padding:10px;border:1px solid var(--line);border-radius:8px;font-family:inherit">' +
+      data.classes.map(function (c) { return '<option value="' + c.id + '">' + esc(c.name) + '</option>'; }).join('') +
+      '</select>' +
       '<button class="btn small" id="addBtn">إضافة</button></div></div>';
     app.innerHTML = h + credit();
     app.querySelector('#addBtn').onclick = function () {
@@ -565,11 +603,110 @@
       if (!name) return;
       var s = newStudent(name + ' (تجريبي)');
       s.parentName = 'ولي أمر ' + name + ' (تجريبي)';
-      data.classes[0].students.push(s);
+      var cid = app.querySelector('#newCls').value;
+      data.classes.forEach(function (c) { if (c.id === cid) c.students.push(s); });
       save(data);
       schedulePublish(data);
       route();
     };
+    app.querySelectorAll('[data-del]').forEach(function (b) {
+      b.onclick = function () {
+        var s = findStudent(data, b.getAttribute('data-del'));
+        if (!s) return;
+        if (!confirm('حذف الطالب «' + s.name + '» نهائيًا؟ تفقد كل سجلاته ونتائجه على هذا الجهاز.')) return;
+        data.classes.forEach(function (c) {
+          c.students = c.students.filter(function (x) { return x.id !== s.id; });
+        });
+        save(data);
+        schedulePublish(data);
+        flashMsg = 'حُذف الطالب «' + s.name + '».';
+        route();
+      };
+    });
+  }
+
+  /* تعديل بيانات طالب: الاسم، ولي الأمر، الفصل */
+  function pageStudentEdit(app, id) {
+    var data = load();
+    var s = findStudent(data, id);
+    if (!s) { location.hash = '#/students'; return; }
+    app.innerHTML = topbar('#/students') +
+      '<div class="card"><h2>تعديل: ' + esc(s.name) + '</h2>' +
+      '<label class="muted" style="display:block;margin:8px 0 2px">اسم الطالب</label>' +
+      '<input id="e_name" value="' + esc(s.name) + '" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:inherit">' +
+      '<label class="muted" style="display:block;margin:8px 0 2px">اسم ولي الأمر</label>' +
+      '<input id="e_parent" value="' + esc(s.parentName) + '" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:inherit">' +
+      '<label class="muted" style="display:block;margin:8px 0 2px">الفصل</label>' +
+      '<select id="e_cls" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:inherit">' +
+      data.classes.map(function (c) { return '<option value="' + c.id + '"' + (c.id === s._class.id ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') +
+      '</select>' +
+      '<button class="btn block green" id="saveBtn" style="margin-top:12px">حفظ التعديلات</button>' +
+      '<a class="btn ghost block" href="#/student/' + s.id + '" style="margin-top:8px">عودة لملف الطالب</a></div>' + credit();
+    app.querySelector('#saveBtn').onclick = function () {
+      var name = app.querySelector('#e_name').value.trim();
+      if (!name) { flashMsg = 'اسم الطالب مطلوب.'; route(); return; }
+      s.name = name;
+      s.parentName = app.querySelector('#e_parent').value.trim();
+      var cid = app.querySelector('#e_cls').value;
+      if (cid !== s._class.id) {
+        s._class.students = s._class.students.filter(function (x) { return x.id !== s.id; });
+        data.classes.forEach(function (c) { if (c.id === cid) c.students.push(s); });
+      }
+      save(data);
+      schedulePublish(data);
+      flashMsg = 'حُفظت بيانات الطالب.';
+      location.hash = '#/student/' + s.id;
+    };
+  }
+
+  /* إدارة الفصول: إضافة وإعادة تسمية وحذف */
+  function pageClasses(app) {
+    var data = load();
+    var h = topbar('#/classes') + '<div class="card"><h2>إدارة الفصول</h2><div class="rows">';
+    data.classes.forEach(function (c) {
+      h += '<div class="rowline"><span>' + esc(c.name) + '<br><span class="muted">' + c.students.length + ' طالبًا</span></span>' +
+        '<button class="btn small ghost" data-ren="' + c.id + '">إعادة تسمية</button>' +
+        '<button class="btn small ghost" data-del="' + c.id + '" style="color:var(--red)"' + (c.students.length ? ' disabled title="انقل طلابه أولًا"' : '') + '>حذف</button></div>';
+    });
+    h += '</div></div>' +
+      '<div class="card"><h3>إضافة فصل</h3>' +
+      '<div style="display:flex;gap:8px;margin-top:8px">' +
+      '<input id="newClsName" placeholder="اسم الفصل (تجريبي)" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:inherit">' +
+      '<button class="btn small" id="addClsBtn">إضافة</button></div></div>';
+    app.innerHTML = h + credit();
+    app.querySelector('#addClsBtn').onclick = function () {
+      var name = app.querySelector('#newClsName').value.trim();
+      if (!name) return;
+      data.classes.push({ id: 'c' + Date.now(), name: name, students: [] });
+      save(data);
+      flashMsg = 'أُضيف الفصل «' + name + '».';
+      route();
+    };
+    app.querySelectorAll('[data-ren]').forEach(function (b) {
+      b.onclick = function () {
+        var c = null;
+        data.classes.forEach(function (x) { if (x.id === b.getAttribute('data-ren')) c = x; });
+        var name = prompt('الاسم الجديد للفصل:', c.name);
+        if (!name || !name.trim()) return;
+        c.name = name.trim();
+        save(data);
+        schedulePublish(data);
+        flashMsg = 'أُعيدت تسمية الفصل.';
+        route();
+      };
+    });
+    app.querySelectorAll('[data-del]').forEach(function (b) {
+      b.onclick = function () {
+        var c = null;
+        data.classes.forEach(function (x) { if (x.id === b.getAttribute('data-del')) c = x; });
+        if (!c || c.students.length) return;
+        if (!confirm('حذف الفصل «' + c.name + '»؟')) return;
+        data.classes = data.classes.filter(function (x) { return x.id !== c.id; });
+        save(data);
+        flashMsg = 'حُذف الفصل.';
+        route();
+      };
+    });
   }
 /* خطوة v2 — ملف المهارات الفردي + جلسة التدريب */
 
@@ -590,7 +727,77 @@
     /* المهارة التالية الموصى بها */
     h += '<div class="card"><h3>الخطوة التالية الموصى بها</h3>' +
       '<p><b>' + esc(skillName(nx.g, nx.i)) + '</b> <span class="muted">(' + esc(STAGES[nx.g].name) + ')</span></p>' +
-      '<a class="btn green" href="#/train/' + s.id + '/' + nx.g + '/' + nx.i + '">بدء جلسة تدريب عليها</a></div>';
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<a class="btn green" href="#/train/' + s.id + '/' + nx.g + '/' + nx.i + '">بدء جلسة تدريب عليها</a>' +
+      '<a class="btn" href="#/program/' + s.id + '">البرنامج العلاجي الكامل</a>' +
+      '<a class="btn ghost" href="#/student-edit/' + s.id + '">تعديل البيانات</a></div></div>';
+
+    /* المهارات التي يحتاج تطويرها */
+    var developing = [], masteredList = [];
+    STAGES.forEach(function (st, g) {
+      st.skills.forEach(function (sk, i) {
+        var k = s.skills[sk.id];
+        if (!k) return;
+        if (k.state === 1 || k.state === 3) {
+          var last = k.hits.length ? Math.round(100 * k.hits[k.hits.length - 1].filter(Boolean).length / k.hits[k.hits.length - 1].length) : null;
+          developing.push({ g: g, i: i, sk: sk, k: k, last: last });
+        } else if (k.state === 2) masteredList.push({ g: g, i: i, sk: sk, k: k });
+      });
+    });
+    h += '<div class="card"><h3>المهارات التي يحتاج إلى تطويرها <span class="badge red">' + developing.length + '</span></h3>';
+    if (!developing.length) h += '<p class="muted">لا مهارات قيد العلاج حاليًا.</p>';
+    else {
+      h += '<div class="rows">';
+      developing.forEach(function (d) {
+        h += '<div class="rowline"><span>' + esc(d.sk.name) + '<br><span class="muted">' + esc(STAGES[d.g].name) +
+          (d.last !== null ? ' — آخر نتيجة: ' + d.last + '%' : '') + '</span></span>' + stateBadge(d.k.state) +
+          '<a class="btn small ghost" href="#/train/' + s.id + '/' + d.g + '/' + d.i + '">تدريب</a></div>';
+      });
+      h += '</div>';
+    }
+    h += '</div>';
+
+    /* المهارات التي أتقنها */
+    h += '<div class="card"><h3>المهارات التي أتقنها <span class="badge green">' + masteredList.length + '</span></h3>';
+    if (!masteredList.length) h += '<p class="muted">لم يتقن مهارة بعد.</p>';
+    else {
+      h += '<div class="rows">';
+      masteredList.forEach(function (d) {
+        h += '<div class="rowline"><span>' + esc(d.sk.name) + '<br><span class="muted">' + esc(STAGES[d.g].name) + '</span></span>' +
+          '<span class="badge green">أتقن ' + esc(d.k.mastered || '') + '</span></div>';
+      });
+      h += '</div>';
+    }
+    h += '</div>';
+
+    /* نتائج الاختبارات السابقة */
+    h += '<div class="card"><h3>نتائج الاختبارات والجلسات السابقة <span class="badge">' + s.tests.length + '</span></h3>';
+    if (!s.tests.length) h += '<p class="muted">لا نتائج مسجلة بعد.</p>';
+    else {
+      h += '<div class="rows">';
+      s.tests.slice().reverse().slice(0, 20).forEach(function (t) {
+        h += '<div class="rowline"><span><span class="badge">' + esc(t.date) + '</span> ' + esc(t.kind) + ': ' + esc(t.skill) +
+          '<br><span class="muted">' + esc(t.stage) + '</span></span>' +
+          (t.score === null ? '' : '<span class="badge ' + (t.score >= 90 ? 'green' : (t.score >= 60 ? 'gold' : 'red')) + '">' + t.score + '% (' + t.passed + '/' + t.trials + ')</span>') + '</div>';
+      });
+      h += '</div>';
+    }
+    h += '</div>';
+
+    /* التوصيات العلاجية */
+    h += '<div class="card"><h3>التوصيات العلاجية</h3>';
+    if (!developing.length) h += '<p class="muted">لا توصيات حالية؛ واصل التقدم في خارطة المهارات.</p>';
+    else {
+      h += '<ol style="margin:4px 18px">';
+      developing.slice(0, 6).forEach(function (d) {
+        h += '<li style="margin-bottom:8px"><b>' + esc(d.sk.name) + '</b> (' + esc(STAGES[d.g].name) + ')' +
+          (d.k.state === 3 ? ' <span class="badge gold">مراجعة</span>' : '') +
+          '<br><span class="muted">' + esc(d.sk.exercises[0]) + '</span>' +
+          ' <a href="#/skill/' + esc(d.sk.id) + '" style="color:var(--blue)">بقية التدريبات والاختبار</a></li>';
+      });
+      h += '</ol><a class="btn block" href="#/program/' + s.id + '">عرض البرنامج العلاجي جاهزًا للطباعة</a>';
+    }
+    h += '</div>';
 
     /* ملف المهارات الفردي — كل مرحلة بمهاراتها وحالاتها */
     h += '<div class="card"><h3>ملف المهارات الفردي</h3>' +
@@ -623,6 +830,18 @@
       '<button class="btn small ghost" id="revokeBtn">إلغاء هذا الرابط</button>' +
       '</div></div>';
 
+    /* ملاحظات المعلم */
+    h += '<div class="card"><h3>ملاحظات المعلم</h3>' +
+      '<div style="display:flex;gap:8px;margin-bottom:8px">' +
+      '<input id="noteTxt" placeholder="اكتب ملاحظة عن الطالب..." style="flex:1;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:inherit">' +
+      '<button class="btn small" id="addNote">إضافة</button></div><ul class="clean">';
+    s.notes.slice().reverse().forEach(function (nt, ri) {
+      var idx = s.notes.length - 1 - ri;
+      h += '<li><span class="badge">' + esc(nt.date) + '</span> ' + esc(nt.text) +
+        ' <button class="btn small ghost" data-ndel="' + idx + '" style="color:var(--red);padding:2px 8px">حذف</button></li>';
+    });
+    h += '</ul></div>';
+
     /* السجل */
     h += '<div class="card"><h3>سجل المتابعة</h3><ul class="clean">';
     s.log.slice().reverse().slice(0, 15).forEach(function (e) {
@@ -647,6 +866,21 @@
       flashMsg = 'أُلغي الرابط السابق نهائيًا؛ انسخ الرابط الجديد وأرسله لولي الأمر.';
       route();
     };
+    app.querySelector('#addNote').onclick = function () {
+      var t = app.querySelector('#noteTxt').value.trim();
+      if (!t) return;
+      s.notes.push({ date: today(), text: t });
+      save(data);
+      schedulePublish(data);
+      route();
+    };
+    app.querySelectorAll('[data-ndel]').forEach(function (b) {
+      b.onclick = function () {
+        s.notes.splice(+b.getAttribute('data-ndel'), 1);
+        save(data);
+        route();
+      };
+    });
   }
 
   /* جلسة تدريب بقيادة المعلم: ٥ محاولات سريعة ✓/✗ */
@@ -701,6 +935,21 @@
     var data = load();
     var m = data.settings.mastery;
     app.innerHTML = topbar('') +
+      '<div class="card"><h2>بيانات المعلم والمدرسة</h2>' +
+      '<p class="muted">تظهر في التقارير والشهادات.</p>' +
+      '<label class="muted" style="display:block;margin:8px 0 2px">اسم المعلم</label>' +
+      '<input id="tname" value="' + esc(data.settings.teacher || '') + '" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:inherit">' +
+      '<label class="muted" style="display:block;margin:8px 0 2px">المدرسة</label>' +
+      '<input id="tchool" value="' + esc(data.settings.school || '') + '" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:inherit">' +
+      '<button class="btn block" id="saveId" style="margin-top:10px">حفظ البيانات</button></div>' +
+      '<div class="card"><h2>النسخ الاحتياطي والبيانات</h2>' +
+      '<p class="muted">صدّر نسخة احتياطية كاملة (طلاب + نتائج + تعديلات المهارات) بصيغة JSON، أو استعدها، أو أعد البيانات التجريبية.</p>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<button class="btn small" id="expBtn">تصدير نسخة احتياطية</button>' +
+      '<button class="btn small ghost" id="impBtn">استيراد نسخة</button>' +
+      '<input type="file" id="impFile" accept=".json,application/json" style="display:none">' +
+      '<button class="btn small ghost" id="resetBtn" style="color:var(--red)">إعادة البيانات التجريبية</button>' +
+      '</div></div>' +
       '<div class="card"><h2>معيار الإتقان</h2>' +
       '<p class="muted">لا تُتقن المهارة بإجابة صحيحة واحدة. اضبط المعيار بما يناسب طلابك؛ ينطبق على الجلسات القادمة.</p>' +
       '<div class="rows">' +
@@ -710,6 +959,47 @@
       '<div class="rowline"><span>تذكير المراجعة بعد (يوم)</span><input id="rd" type="number" min="7" max="60" value="' + m.reviewDays + '" style="width:70px;padding:8px;border:1px solid var(--line);border-radius:8px;font-family:inherit"></div>' +
       '</div>' +
       '<button class="btn block" id="saveSet" style="margin-top:10px">حفظ المعيار</button></div>' + credit();
+    app.querySelector('#saveId').onclick = function () {
+      data.settings.teacher = app.querySelector('#tname').value.trim();
+      data.settings.school = app.querySelector('#tchool').value.trim();
+      save(data);
+      flashMsg = 'حُفظت بيانات المعلم والمدرسة.';
+      route();
+    };
+    app.querySelector('#expBtn').onclick = function () {
+      var payload = { app: 'khutwa', version: 2, exported: today(), data: data, skillMods: skillMods() };
+      var blob = new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'khutwa-backup-' + today() + '.json';
+      a.click();
+    };
+    app.querySelector('#impBtn').onclick = function () { app.querySelector('#impFile').click(); };
+    app.querySelector('#impFile').onchange = function (ev) {
+      var f = ev.target.files[0];
+      if (!f) return;
+      var r = new FileReader();
+      r.onload = function () {
+        try {
+          var p = JSON.parse(r.result);
+          if (!p || p.app !== 'khutwa' || !p.data || !p.data.classes) throw 0;
+          save(p.data);
+          if (p.skillMods) saveSkillMods(p.skillMods);
+          applySkillMods();
+          flashMsg = 'استُعيدت النسخة الاحتياطية بنجاح.';
+        } catch (e) { flashMsg = 'الملف غير صالح؛ اختر نسخة احتياطية صادرة من التطبيق.'; }
+        route();
+      };
+      r.readAsText(f);
+    };
+    app.querySelector('#resetBtn').onclick = function () {
+      if (!confirm('إعادة كل البيانات إلى الوضع التجريبي الأول؟ تفقد الطلاب والنتائج وتعديلات المهارات على هذا الجهاز.')) return;
+      localStorage.removeItem(LS_KEY);
+      localStorage.removeItem(LS_SKILLS);
+      applySkillMods();
+      flashMsg = 'أُعيدت البيانات التجريبية.';
+      location.hash = '#/dashboard';
+    };
     app.querySelector('#saveSet').onclick = function () {
       m.pct = Math.max(50, Math.min(100, +app.querySelector('#pct').value || 90));
       m.consecutive = Math.max(1, Math.min(5, +app.querySelector('#cons').value || 2));
@@ -795,6 +1085,7 @@
           if (k.state === 0) { k.state = 2; k.mastered = today(); }
         }
       }
+      s.tests.push({ date: today(), kind: 'اختبار تشخيصي', skillId: '', skill: 'تشخيص متدرج شامل', stage: STAGES[chosen].name, score: null, passed: null, trials: null });
       s.log.push({ date: today(), type: 'تشخيص', note: 'تشخيص جديد: اعتمد المعلم بدء العمل من مرحلة «' + STAGES[chosen].name + '».' });
       s.lastActive = today();
       save(data);
@@ -809,16 +1100,23 @@
     var students = allStudents(data);
     var h = topbar('#/report') +
       '<div class="card"><h2>التقرير الدوري</h2>' +
+      (data.settings.teacher || data.settings.school ? '<p class="muted">' + esc(data.settings.teacher || '') + (data.settings.school ? ' — ' + esc(data.settings.school) : '') + '</p>' : '') +
       '<p class="muted">ملخص الجهد والنتيجة، يصلح للعرض أمام الإدارة أو في مجلس الآباء. بيانات تجريبية.</p>' +
       '<p>منذ ' + esc(data.created) + ': يتابع التطبيق ' + students.length + ' طلابًا في ' + data.classes.length + ' فصلًا، بخارطة ' + STAGES.length + ' مرحلة و' +
       STAGES.reduce(function (n, st) { return n + st.skills.length; }, 0) + ' مهارة.</p></div>' +
-      '<div class="card"><h3>تقدم الطلاب (قبل / الآن)</h3><div class="rows">';
+      '<div class="card"><h3>تقارير التحسن — تقدم الطلاب (قبل / الآن / آخر ٣٠ يومًا)</h3><div class="rows">';
     students.forEach(function (s) {
+      normStudent(s);
       var m = Object.keys(s.skills).filter(function (k) { return s.skills[k].state === 2; }).length;
       var first = s.log.length ? s.log[0].date : today();
-      h += '<div class="rowline"><span>' + esc(s.name) + '<br><span class="muted">بدأ: ' + esc(first) + '</span></span>' +
+      var monthAgo = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+      var m30 = s.log.filter(function (e) { return e.type === 'إتقان' && e.date >= monthAgo; }).length;
+      var t30 = s.tests.filter(function (t) { return t.kind === 'جلسة تدريب' && t.date >= monthAgo; }).length;
+      var d30 = s.tests.filter(function (t) { return t.kind === 'اختبار تشخيصي'; }).length;
+      h += '<div class="rowline"><span>' + esc(s.name) + '<br><span class="muted">بدأ: ' + esc(first) + ' · أتقن آخر ٣٠ يومًا: ' + m30 + ' · جلسات: ' + t30 + ' · تشخيصات: ' + d30 + '</span></span>' +
         '<span class="badge green">' + overallPct(s) + '% إتقان</span>' +
-        '<span class="badge">' + m + ' مهارة</span></div>';
+        '<span class="badge">' + m + ' مهارة</span>' +
+        '<a class="btn small ghost" href="#/student/' + s.id + '">ملفه</a></div>';
     });
     h += '</div></div>' +
       '<div class="card"><h3>إتقان الفصل حسب المرحلة</h3><div class="rows">';
@@ -854,7 +1152,8 @@
       '<p>قد أتم بإتقان مرحلة</p>' +
       '<div class="who" style="color:var(--green)">«' + esc(STAGES[g].name) + '»</div>' +
       '<p>من رحلة التقدم والتميز في اللغة العربية، فأحسن وأجاد، ونتمنى له مزيدًا من التقدم.</p>' +
-      '<p class="muted" style="margin-top:14px">التاريخ: ' + esc(today()) + ' — معًا نحو التميز</p>' +
+      '<p class="muted" style="margin-top:14px">' + (data.settings.teacher ? 'المعلم: ' + esc(data.settings.teacher) + (data.settings.school ? ' — ' + esc(data.settings.school) : '') + '<br>' : '') +
+      'التاريخ: ' + esc(today()) + ' — معًا نحو التميز</p>' +
       '</div>' +
       '<div style="display:flex;gap:8px">' +
       '<button class="btn gold" id="printBtn">طباعة الشهادة</button>' +
@@ -1154,6 +1453,124 @@
     };
   }
 
+
+/* خطوة v2 — البرامج العلاجية + إدارة التدريبات */
+
+  function planSkills(s) {
+    /* المهارات المستهدفة في البرنامج: قيد التعلم/المراجعة أولًا ثم التالية في الخارطة، حتى ٨ مهارات */
+    var out = [];
+    STAGES.forEach(function (st, g) {
+      st.skills.forEach(function (sk, i) {
+        var k = s.skills[sk.id];
+        if (k && (k.state === 1 || k.state === 3)) out.push({ g: g, i: i, sk: sk, prio: k.state === 3 ? 0 : 1 });
+      });
+    });
+    out.sort(function (a, b) { return a.prio - b.prio || a.g - b.g || a.i - b.i; });
+    var inPlan = {};
+    out.forEach(function (o) { inPlan[o.sk.id] = 1; });
+    for (var g = 0; g < STAGES.length && out.length < 8; g++) {
+      for (var i = 0; i < STAGES[g].skills.length && out.length < 8; i++) {
+        var sk = STAGES[g].skills[i];
+        var k = s.skills[sk.id];
+        if ((!k || k.state !== 2) && !inPlan[sk.id]) { out.push({ g: g, i: i, sk: sk, prio: 2 }); inPlan[sk.id] = 1; }
+      }
+    }
+    return out;
+  }
+
+  function pagePrograms(app) {
+    var data = load();
+    var h = topbar('') + '<div class="card"><h2>البرامج العلاجية</h2>' +
+      '<p class="muted">برنامج علاجي فردي لكل طالب، يُولَّد تلقائيًا من فجواته الحالية: المهارات قيد العلاج أولًا ثم المهارات التالية في الخارطة، بتدريباتها من قاعدة المهارات، جاهزًا للطباعة.</p><div class="rows">';
+    allStudents(data).forEach(function (s) {
+      var n = planSkills(s).filter(function (p) { return p.prio < 2; }).length;
+      h += '<div class="rowline"><span>' + esc(s.name) + '<br><span class="muted">' + esc(s._class.name) + '</span></span>' +
+        '<span class="badge ' + (n ? 'red' : 'green') + '">' + (n ? n + ' مهارة قيد العلاج' : 'لا فجوات علاجية') + '</span>' +
+        '<a class="btn small ghost" href="#/program/' + s.id + '">البرنامج</a></div>';
+    });
+    app.innerHTML = h + '</div></div>' + credit();
+  }
+
+  function pageProgram(app, id) {
+    var data = load();
+    var s = findStudent(data, id);
+    if (!s) { route(); return; }
+    var plan = planSkills(s);
+    var set = data.settings.mastery;
+    var g0 = currentStage(s);
+    var h = topbar('') +
+      '<div class="card"><h2>البرنامج العلاجي الفردي</h2>' +
+      '<p><b>' + esc(s.name) + '</b> — ' + esc(s._class.name) + '<br>' +
+      '<span class="muted">المرحلة الحالية: ' + esc(STAGES[g0].name) + ' · الإتقان العام: ' + overallPct(s) + '% · تاريخ الإصدار: ' + today() + '</span></p>' +
+      '<p class="muted">معيار إتمام كل مهارة: ' + set.pct + '% في ' + set.consecutive + ' جلسات متتالية، ثم مراجعة بعد ' + set.reviewDays + ' يومًا.</p></div>';
+    if (!plan.length) {
+      h += '<div class="card"><p>لا مهارات مستهدفة حاليًا — أتقن الخارطة كاملة. أجرِ تشخيصًا جديدًا أو راجع الإعدادات.</p></div>';
+    }
+    plan.forEach(function (p, idx) {
+      h += '<div class="card"><h3>' + (idx + 1) + '. ' + esc(p.sk.name) + ' <span class="badge">' + esc(p.sk.id) + '</span> ' +
+        (p.prio === 0 ? '<span class="badge gold">مراجعة</span>' : (p.prio === 1 ? '<span class="badge red">قيد العلاج</span>' : '<span class="badge">تالية</span>')) + '</h3>' +
+        '<p class="muted">' + esc(STAGES[p.g].name) + ' — ' + esc(p.sk.level) + '</p>' +
+        '<p><b>الهدف:</b> ' + esc(p.sk.objective) + '</p>' +
+        '<p><b>التدريبات:</b></p><ol style="margin:2px 18px">' +
+        p.sk.exercises.map(function (e) { return '<li style="margin-bottom:3px">' + esc(e) + '</li>'; }).join('') + '</ol>' +
+        '<p><b>الاختبار:</b> ' + esc(p.sk.test) + '</p>' +
+        '<div style="display:flex;gap:8px;margin-top:6px">' +
+        '<a class="btn small green" href="#/train/' + s.id + '/' + p.g + '/' + p.i + '">جلسة تدريب</a>' +
+        '<a class="btn small ghost" href="#/skill/' + p.sk.id + '">بطاقة المهارة</a></div></div>';
+    });
+    h += '<div style="display:flex;gap:8px"><button class="btn gold" id="printBtn">طباعة البرنامج</button>' +
+      '<a class="btn ghost" href="#/student/' + s.id + '">عودة لملف الطالب</a></div>';
+    app.innerHTML = h + credit();
+    app.querySelector('#printBtn').onclick = function () { window.print(); };
+  }
+
+  /* إدارة التدريبات: بنك التدريبات لكل مهارة مع إضافة سريعة */
+  function pageExercises(app, stageIdx) {
+    applySkillMods();
+    stageIdx = stageIdx || 0;
+    var h = topbar('#/exercises') +
+      '<div class="card"><h2>إدارة التدريبات</h2>' +
+      '<p class="muted">بنك التدريبات المرتبطة بكل مهارة. أضف تدريباتك الخاصة هنا — تُحفظ وتظهر في بطاقة المهارة والبرامج العلاجية فورًا.</p>' +
+      '<select id="stSel" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:inherit">' +
+      STAGES.map(function (st, g) { return '<option value="' + g + '"' + (g === stageIdx ? ' selected' : '') + '>المرحلة ' + (g + 1) + ': ' + esc(st.name) + ' (' + st.skills.length + ')</option>'; }).join('') +
+      '</select></div>';
+    var st = STAGES[stageIdx];
+    st.skills.forEach(function (sk) {
+      h += '<details class="card"><summary><b>' + esc(sk.name) + '</b> <span class="badge">' + sk.exercises.length + ' تدريبات</span></summary>' +
+        '<ol style="margin:8px 18px">' + sk.exercises.map(function (e) { return '<li style="margin-bottom:4px">' + esc(e) + '</li>'; }).join('') + '</ol>' +
+        '<div style="display:flex;gap:8px">' +
+        '<input id="ex_' + sk.id + '" placeholder="تدريب جديد لهذه المهارة..." style="flex:1;padding:8px;border:1px solid var(--line);border-radius:8px;font-family:inherit">' +
+        '<button class="btn small" data-addex="' + sk.id + '">إضافة</button>' +
+        '<a class="btn small ghost" href="#/skill/' + sk.id + '">تحرير كامل</a></div></details>';
+    });
+    app.innerHTML = h + credit();
+    app.querySelector('#stSel').onchange = function () { pageExercises(app, +app.querySelector('#stSel').value); };
+    app.querySelectorAll('[data-addex]').forEach(function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-addex');
+        var txt = app.querySelector('#ex_' + id).value.trim();
+        if (!txt) return;
+        var r = skillById(id);
+        if (!r) return;
+        var sk = r.skill;
+        var vals = { name: sk.name, desc: sk.desc, objective: sk.objective, level: sk.level, test: sk.test, mastery: sk.mastery, exercises: sk.exercises.concat([txt]), prereq: sk.prereq };
+        var mods = skillMods();
+        if (id.charAt(0) === 'c') {
+          Object.keys(mods.adds || {}).forEach(function (sid) {
+            mods.adds[sid].forEach(function (x) { if (x.id === id) x.exercises = vals.exercises; });
+          });
+        } else {
+          if (!mods.edits) mods.edits = {};
+          mods.edits[id] = vals;
+        }
+        saveSkillMods(mods);
+        applySkillMods();
+        flashMsg = 'أُضيف التدريب إلى «' + sk.name + '».';
+        pageExercises(app, stageIdx);
+      };
+    });
+  }
+
   /* ---------- التوجيه ---------- */
   function route() {
     var app = document.getElementById('app');
@@ -1163,6 +1580,11 @@
     else if (h === '#/dashboard') pageDashboard(app);
     else if (h === '#/students') pageStudents(app);
     else if ((m = h.match(/^#\/student\/(.+)$/))) pageStudent(app, m[1]);
+    else if ((m = h.match(/^#\/student-edit\/(.+)$/))) pageStudentEdit(app, m[1]);
+    else if (h === '#/classes') pageClasses(app);
+    else if (h === '#/programs') pagePrograms(app);
+    else if ((m = h.match(/^#\/program\/(.+)$/))) pageProgram(app, m[1]);
+    else if (h === '#/exercises') pageExercises(app);
     else if ((m = h.match(/^#\/train\/(.+)\/(\d+)\/(\d+)$/))) pageTrain(app, m[1], m[2], m[3]);
     else if ((m = h.match(/^#\/certificate\/(.+)\/(\d+)$/))) pageCertificate(app, m[1], m[2]);
     else if (h === '#/diagnose') pageDiagnose(app);
