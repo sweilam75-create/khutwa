@@ -668,9 +668,16 @@
     if (!key) { fail('الرابط غير مكتمل؛ انسخه كاملًا من الرسالة التي أرسلها المعلم.'); return; }
 
     sha256hex(tok).then(function (hash) {
-      return fetch(RAW_BASE + 'data/p/' + hash + '.json?t=' + Date.now()).then(function (r) {
-        if (!r.ok) throw new Error('http ' + r.status);
-        return r.json();
+      var path = 'data/p/' + hash + '.json';
+      /* المصدر الأول: واجهة GitHub (حديثة فورًا). الاحتياطي: ملف raw (قد يتأخر دقائق للتخزين المؤقت) */
+      return fetch('https://api.github.com/repos/' + REPO + '/contents/' + path + '?ref=main', {
+        headers: { 'Accept': 'application/vnd.github.raw' }
+      }).then(function (r) {
+        if (r.ok) return r.json();
+        return fetch(RAW_BASE + path + '?t=' + Date.now()).then(function (r2) {
+          if (!r2.ok) throw new Error('http ' + r2.status);
+          return r2.json();
+        });
       });
     }).then(function (payload) {
       return decryptJSON(b64urlDecode(key), payload);
@@ -744,9 +751,15 @@
     app.innerHTML = '<div class="splash"><div class="logo">خُ</div>' +
       '<div class="card"><h2>تفعيل المزامنة</h2><p class="muted">جارٍ تفعيل المزامنة السحابية على هذا الجهاز…</p></div></div>' + credit();
     sha256hex(code).then(function (hash) {
-      return fetch(RAW_BASE + 'data/setup/' + hash + '.json?t=' + Date.now()).then(function (r) {
-        if (!r.ok) throw new Error('http ' + r.status);
-        return r.json();
+      var path = 'data/setup/' + hash + '.json';
+      return fetch('https://api.github.com/repos/' + REPO + '/contents/' + path + '?ref=main', {
+        headers: { 'Accept': 'application/vnd.github.raw' }
+      }).then(function (r) {
+        if (r.ok) return r.json();
+        return fetch(RAW_BASE + path + '?t=' + Date.now()).then(function (r2) {
+          if (!r2.ok) throw new Error('http ' + r2.status);
+          return r2.json();
+        });
       });
     }).then(function (payload) {
       if (!payload.exp || Date.now() > payload.exp) throw new Error('expired');
