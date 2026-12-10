@@ -371,16 +371,25 @@
       if (tree && tree.tree) tree.tree.forEach(function (n) { shas[n.path] = n.sha; });
       var students = allStudents(data);
       var chain = Promise.resolve();
+      var keep = {};
       students.forEach(function (s) {
         chain = chain.then(function () {
           ensureParentKey(s);
           return sha256hex(s.parentToken).then(function (hash) {
+            keep[hash + '.json'] = true;
             return encryptJSON(b64urlDecode(s.parentKey), projection(s)).then(function (payload) {
               var body = { message: 'مزامنة بيانات ولي أمر (مشفرة)', content: btoa(JSON.stringify(payload)) };
               if (shas[hash + '.json']) body.sha = shas[hash + '.json'];
               return ghApi('PUT', '/repos/' + REPO + '/contents/data/p/' + hash + '.json', body);
             });
           });
+        });
+      });
+      /* حذف ملفات الطلاب المحذوفين أو الروابط الملغاة حتى لا يبقى وصول قديم */
+      Object.keys(shas).forEach(function (path) {
+        if (keep[path]) return;
+        chain = chain.then(function () {
+          return ghApi('DELETE', '/repos/' + REPO + '/contents/data/p/' + path, { message: 'حذف بيانات طالب لم يعد موجودًا', sha: shas[path] });
         });
       });
       return chain;
@@ -625,7 +634,7 @@
     app.innerHTML = h + credit();
     app.querySelector('#addBtn').onclick = function () {
       var name = app.querySelector('#newName').value.trim();
-      if (!name) return;
+      if (!name) { flashMsg = 'اكتب اسم الطالب أولًا ثم اضغط إضافة.'; route(); return; }
       var s = newStudent(name + ' (تجريبي)');
       s.parentName = 'ولي أمر ' + name + ' (تجريبي)';
       var cid = app.querySelector('#newCls').value;
@@ -875,7 +884,7 @@
     save(data);
     h += '<div class="card"><h3>رابط ولي الأمر</h3>' +
       '<p class="muted">يرى ولي الأمر تقدم ابنه فقط، بلا حساب، ويعمل الرابط من أي جهاز ' +
-      (ghToken() ? 'لأن المزامنة مفعّلة.' : 'بعد تفعيل المزامنة؛ أما الآن فيعمل على هذا الجهاز فقط.') + '</p>' +
+      (ghToken() ? 'لأن المزامنة مفعّلة.' : 'بعد تفعيل المزامنة فقط؛ ولن يعمل الرابط قبلها على أي جهاز.') + '</p>' +
       '<div class="linkbox">' + esc(link) + '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
       '<button class="btn small" id="copyBtn">نسخ الرابط</button>' +
@@ -1166,7 +1175,7 @@
       var m = Object.keys(s.skills).filter(function (k) { return s.skills[k].state === 2; }).length;
       var first = s.log.length ? s.log[0].date : today();
       var monthAgo = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
-      var m30 = s.log.filter(function (e) { return e.type === 'إتقان' && e.date >= monthAgo; }).length;
+      var m30 = Object.keys(s.skills).filter(function (k) { var kk = s.skills[k]; return kk.state === 2 && kk.mastered && kk.mastered >= monthAgo; }).length;
       var t30 = s.tests.filter(function (t) { return t.kind === 'جلسة تدريب' && t.date >= monthAgo; }).length;
       var d30 = s.tests.filter(function (t) { return t.kind === 'اختبار تشخيصي'; }).length;
       h += '<div class="rowline"><span>' + esc(s.name) + '<br><span class="muted">بدأ: ' + esc(first) + ' · أتقن آخر ٣٠ يومًا: ' + m30 + ' · جلسات: ' + t30 + ' · تشخيصات: ' + d30 + '</span></span>' +
