@@ -367,3 +367,6 @@
     speak(sk.name + '. ' + act.intro);
   };
 })();
+
+/* تحميل لاحق لـ app2.js: أعد توجيه المسار إن كنا داخل وضع الطالب */
+if (location.hash.indexOf('#/play') === 0) window.dispatchEvent(new Event('hashchange'));
