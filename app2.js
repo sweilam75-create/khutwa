@@ -1950,7 +1950,8 @@
     recordSession: recordSession, skillOf: skillOf, stageStats: stageStats,
     overallPct: overallPct, currentStage: currentStage, nextSkill: nextSkill,
     getStages: function () { return STAGES; }, esc: esc, today: today,
-    schedulePublish: schedulePublish, normStudent: normStudent
+    schedulePublish: schedulePublish, normStudent: normStudent,
+    syncMsg: function () { return syncState.msg; }, publishAll: publishAll
   };
 
   window.addEventListener('hashchange', route);
