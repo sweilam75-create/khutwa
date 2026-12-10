@@ -371,13 +371,15 @@
       var shas = {};
       if (tree && tree.tree) tree.tree.forEach(function (n) { shas[n.path] = n.sha; });
       var students = allStudents(data);
-      var chain = Promise.resolve();
-      var keep = {};
-      students.forEach(function (s) {
-        chain = chain.then(function () {
-          ensureParentKey(s);
-          return sha256hex(s.parentToken).then(function (hash) {
-            keep[hash + '.json'] = true;
+      students.forEach(function (s) { ensureParentKey(s); });
+      /* احسب بصمات الطلاب الحاليين أولًا حتى لا تُحذف ملفاتهم خطأً */
+      return Promise.all(students.map(function (s) { return sha256hex(s.parentToken); })).then(function (hashes) {
+        var keep = {};
+        hashes.forEach(function (h) { keep[h + '.json'] = true; });
+        var chain = Promise.resolve();
+        students.forEach(function (s, si) {
+          chain = chain.then(function () {
+            var hash = hashes[si];
             return encryptJSON(b64urlDecode(s.parentKey), projection(s)).then(function (payload) {
               var body = { message: 'مزامنة بيانات ولي أمر (مشفرة)', content: btoa(JSON.stringify(payload)) };
               if (shas[hash + '.json']) body.sha = shas[hash + '.json'];
@@ -385,15 +387,15 @@
             });
           });
         });
-      });
-      /* حذف ملفات الطلاب المحذوفين أو الروابط الملغاة حتى لا يبقى وصول قديم */
-      Object.keys(shas).forEach(function (path) {
-        if (keep[path]) return;
-        chain = chain.then(function () {
-          return ghApi('DELETE', '/repos/' + REPO + '/contents/data/p/' + path, { message: 'حذف بيانات طالب لم يعد موجودًا', sha: shas[path] });
+        /* حذف ملفات الطلاب المحذوفين أو الروابط الملغاة حتى لا يبقى وصول قديم */
+        Object.keys(shas).forEach(function (path) {
+          if (keep[path]) return;
+          chain = chain.then(function () {
+            return ghApi('DELETE', '/repos/' + REPO + '/contents/data/p/' + path, { message: 'حذف بيانات طالب لم يعد موجودًا', sha: shas[path] });
+          });
         });
+        return chain;
       });
-      return chain;
     }).then(function () {
       save(data);
       localStorage.setItem(LS_SYNC, new Date().toISOString());
