@@ -395,6 +395,7 @@
      cb(ok) تُستدعى بعد عرض التغذية الراجعة. */
   function playRound(app, R, ctx, cb) {
     var picked = [], answered = false;
+    K.currentRound = R; /* للاختبار الآلي */
     var h = '<div class="p-top"><a href="' + ctx.back + '" class="p-home">' + ctx.icon + '</a><b>' + esc(ctx.title) + '</b>' +
       '<span class="p-stars">' + esc(ctx.counter) + '</span></div><div class="p-wrap">';
     h += '<div class="p-qcard">' +
