@@ -1,5 +1,6 @@
-/* خُطوة — تطبيق متابعة الطلاب المتعثرين في اللغة العربية
-   نسخة تجريبية ببيانات وهمية — فكرة وتنفيذ الأستاذ سويلم أحمد */
+/* خُطوة — تطبيق متابعة الطلاب في اللغة العربية
+   نسخة تجريبية ببيانات وهمية — فكرة وتنفيذ الأستاذ سويلم أحمد
+   v3: مزامنة سحابية مجانية عبر GitHub — رابط ولي الأمر يعمل من أي جهاز */
 (function () {
   'use strict';
 
@@ -33,6 +34,13 @@
   ];
 
   var LS_KEY = 'khutwa_data_v1';
+  var LS_GH = 'khutwa_gh_token';
+  var LS_SYNC = 'khutwa_last_sync';
+  var REPO = 'sweilam75-create/khutwa';
+  var RAW_BASE = 'https://raw.githubusercontent.com/' + REPO + '/main/';
+  var APP_BASE = 'https://sweilam75-create.github.io/khutwa/';
+  var SETUP_WINDOW_MS = 2 * 3600000;
+
   var flashMsg = null;
   function flashHtml() { if (!flashMsg) return ''; var m = '<div class="flash">' + esc(flashMsg) + '</div>'; flashMsg = null; return m; }
 
@@ -105,12 +113,186 @@
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  /* ---------- التشفير والمزامنة ---------- */
+  /* مبدأ العمل: بيانات كل طالب تُشفَّر بمفتاح خاص به لا يغادر جهاز المعلم
+     إلا داخل رابط ولي الأمر نفسه. الملفات المنشورة على GitHub نص مشفر
+     لا يُقرأ دون الرابط، واسم الملف بصمة لا تدل على الطالب. */
+
+  function b64url(bytes) {
+    var bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function b64urlDecode(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var bin = atob(s), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function b64(bytes) {
+    var bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+  function sha256hex(str) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)).then(function (buf) {
+      var b = new Uint8Array(buf), h = '';
+      for (var i = 0; i < b.length; i++) h += ('0' + b[i].toString(16)).slice(-2);
+      return h;
+    });
+  }
+  function aesKey(keyBytes) {
+    return crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  }
+  function encryptJSON(keyBytes, obj) {
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    return aesKey(keyBytes).then(function (k) {
+      return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, new TextEncoder().encode(JSON.stringify(obj)));
+    }).then(function (buf) {
+      return { v: 1, iv: b64(iv), ct: b64(new Uint8Array(buf)) };
+    });
+  }
+  function decryptJSON(keyBytes, payload) {
+    var iv = b64urlDecode(payload.iv);
+    var ct = b64urlDecode(payload.ct);
+    return aesKey(keyBytes).then(function (k) {
+      return crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, k, ct);
+    }).then(function (buf) {
+      return JSON.parse(new TextDecoder().decode(buf));
+    });
+  }
+
+  function ghToken() { return localStorage.getItem(LS_GH) || ''; }
+  function setGhToken(t) { t ? localStorage.setItem(LS_GH, t) : localStorage.removeItem(LS_GH); }
+  function lastSync() { return localStorage.getItem(LS_SYNC) || ''; }
+
+  function ghApi(method, path, body) {
+    return fetch('https://api.github.com' + path, {
+      method: method,
+      headers: {
+        'Authorization': 'token ' + ghToken(),
+        'Accept': 'application/vnd.github+json',
+        'Content-Type': 'application/json'
+      },
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (r) {
+      if (r.status === 404) return null;
+      if (!r.ok) return r.text().then(function (t) { throw new Error('GitHub ' + r.status + ': ' + t.slice(0, 200)); });
+      return r.json();
+    });
+  }
+
+  function projection(s) {
+    return {
+      studentName: s.name,
+      parentName: s.parentName,
+      className: s._class ? s._class.name : '',
+      levelIdx: s.level,
+      levelName: LEVELS[s.level].name,
+      levels: LEVELS.map(function (l) { return l.name; }),
+      task: TASK_BANK[s.level],
+      log: s.log.slice(-6).reverse().map(function (e) { return { date: e.date, type: e.type, note: e.note }; }),
+      updated: new Date().toISOString()
+    };
+  }
+
+  function ensureParentKey(s) {
+    if (!s.parentKey) s.parentKey = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  }
+
+  var syncState = { running: false, msg: '' };
+
+  function publishAll(data, done) {
+    if (!ghToken()) { if (done) done('غير مربوط'); return; }
+    if (syncState.running) { if (done) done('جارٍ'); return; }
+    syncState.running = true;
+    renderSyncBadge();
+    ghApi('GET', '/repos/' + REPO + '/git/trees/main:data/p').then(function (tree) {
+      var shas = {};
+      if (tree && tree.tree) tree.tree.forEach(function (n) { shas[n.path] = n.sha; });
+      var students = allStudents(data);
+      var chain = Promise.resolve();
+      students.forEach(function (s) {
+        chain = chain.then(function () {
+          ensureParentKey(s);
+          return sha256hex(s.parentToken).then(function (hash) {
+            return encryptJSON(b64urlDecode(s.parentKey), projection(s)).then(function (payload) {
+              var body = {
+                message: 'مزامنة بيانات ولي أمر (مشفرة)',
+                content: btoa(JSON.stringify(payload))
+              };
+              if (shas[hash + '.json']) body.sha = shas[hash + '.json'];
+              return ghApi('PUT', '/repos/' + REPO + '/contents/data/p/' + hash + '.json', body);
+            });
+          });
+        });
+      });
+      return chain;
+    }).then(function () {
+      save(data);
+      localStorage.setItem(LS_SYNC, new Date().toISOString());
+      syncState.running = false; syncState.msg = '';
+      renderSyncBadge();
+      if (done) done(null);
+    }).catch(function (e) {
+      syncState.running = false; syncState.msg = String(e && e.message || e);
+      renderSyncBadge();
+      if (done) done(syncState.msg);
+    });
+  }
+
+  var publishTimer = null;
+  function schedulePublish(data) {
+    if (!ghToken()) return;
+    clearTimeout(publishTimer);
+    publishTimer = setTimeout(function () { publishAll(data); }, 1500);
+  }
+
+  function renderSyncBadge() {
+    var el = document.getElementById('syncBadge');
+    if (!el) return;
+    if (!ghToken()) { el.innerHTML = '<span class="badge">المزامنة غير مفعّلة على هذا الجهاز</span>'; return; }
+    if (syncState.running) { el.innerHTML = '<span class="badge gold">جارٍ نشر التحديثات…</span>'; return; }
+    if (syncState.msg) { el.innerHTML = '<span class="badge red">تعذرت المزامنة — تحقق من الاتصال</span>'; return; }
+    var ls = lastSync();
+    el.innerHTML = '<span class="badge green">المزامنة مفعّلة' + (ls ? ' — آخر نشر: ' + esc(ls.slice(0, 16).replace('T', ' ')) : '') + '</span>';
+  }
+
+  function parentLink(s) {
+    ensureParentKey(s);
+    return APP_BASE + '#/p/' + s.parentToken + '.' + s.parentKey;
+  }
+
+  function deleteParentFile(oldToken, done) {
+    sha256hex(oldToken).then(function (hash) {
+      return ghApi('GET', '/repos/' + REPO + '/contents/data/p/' + hash + '.json').then(function (f) {
+        if (!f || !f.sha) { if (done) done(); return; }
+        return ghApi('DELETE', '/repos/' + REPO + '/contents/data/p/' + hash + '.json', {
+          message: 'إلغاء رابط ولي أمر', sha: f.sha
+        }).then(function () { if (done) done(); });
+      });
+    }).catch(function () { if (done) done(); });
+  }
+
   function ladderHtml(current) {
     var h = '<div class="ladder">';
     LEVELS.forEach(function (lv, i) {
       var cls = i < current ? 'step done' : (i === current ? 'step current' : 'step');
       var mark = i < current ? '✓' : (i + 1);
       h += '<div class="' + cls + '"><span class="n">' + mark + '</span><div><b>' + esc(lv.name) + '</b>' +
+        (i === current ? ' <span class="badge gold">المستوى الحالي</span>' : '') +
+        '</div></div>';
+    });
+    return h + '</div>';
+  }
+
+  function ladderHtmlNames(names, current) {
+    var h = '<div class="ladder">';
+    names.forEach(function (nm, i) {
+      var cls = i < current ? 'step done' : (i === current ? 'step current' : 'step');
+      var mark = i < current ? '✓' : (i + 1);
+      h += '<div class="' + cls + '"><span class="n">' + mark + '</span><div><b>' + esc(nm) + '</b>' +
         (i === current ? ' <span class="badge gold">المستوى الحالي</span>' : '') +
         '</div></div>';
     });
@@ -166,6 +348,13 @@
 
     var h = topbar('#/dashboard') +
       '<div class="notice">تنبيه: هذه نسخة تجريبية ببيانات وهمية للمراجعة فقط.</div>' +
+      '<div class="card"><h3>المزامنة السحابية (روابط أولياء الأمور)</h3>' +
+      '<div id="syncBadge"></div>' +
+      '<p class="muted">عند تفعيلها تُنشر بيانات كل طالب مشفرةً إلى حساب GitHub، فيعمل رابط ولي الأمر من أي جهاز. بدونها يعمل الرابط على هذا الجهاز فقط.</p>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<button class="btn small" id="syncNowBtn">نشر التحديثات الآن</button>' +
+      (ghToken() ? '<button class="btn small ghost" id="unlinkBtn">إلغاء تفعيل المزامنة على هذا الجهاز</button>' : '') +
+      '</div></div>' +
       '<div class="stats">' +
       '<div class="stat"><b>' + students.length + '</b><span>طالبًا</span></div>' +
       '<div class="stat"><b>' + data.classes.length + '</b><span>فصلًا</span></div>' +
@@ -199,6 +388,20 @@
     });
 
     app.innerHTML = h + credit();
+    renderSyncBadge();
+    app.querySelector('#syncNowBtn').onclick = function () {
+      if (!ghToken()) { alert('المزامنة غير مفعّلة على هذا الجهاز بعد. افتح رابط الإعداد الذي أرسله لك مساعدك على هذا الجهاز أولًا.'); return; }
+      publishAll(data, function (err) {
+        flashMsg = err ? 'تعذر النشر: تحقق من الاتصال ثم أعد المحاولة.' : 'تم نشر التحديثات بنجاح؛ روابط أولياء الأمور محدثة الآن.';
+        route();
+      });
+    };
+    var un = app.querySelector('#unlinkBtn');
+    if (un) un.onclick = function () {
+      if (!confirm('إلغاء تفعيل المزامنة على هذا الجهاز؟ (روابط أولياء الأمور المنشورة سابقًا تبقى كما هي)')) return;
+      setGhToken('');
+      route();
+    };
   }
 
   function pageStudents(app) {
@@ -227,6 +430,7 @@
         tasks: [], lastActive: today()
       });
       save(data);
+      schedulePublish(data);
       route();
     };
   }
@@ -273,10 +477,18 @@
       '</button></div>';
 
     /* رابط ولي الأمر */
-    h += '<div class="card"><h3>رابط ولي الأمر (تجريبي)</h3>' +
-      '<p class="muted">يرى ولي الأمر مستوى ابنه والمهام المرسلة إليه فقط، بلا حساب. الرابط خاص بهذا الطالب وحده:</p>' +
-      '<p style="word-break:break-all;font-size:13px"><a href="#/parent/' + s.parentToken + '">#/parent/' + s.parentToken + '</a></p>' +
-      '<a class="btn small ghost" href="#/parent/' + s.parentToken + '">معاينة صفحة ولي الأمر</a></div>';
+    var link = parentLink(s);
+    save(data);
+    h += '<div class="card"><h3>رابط ولي الأمر</h3>' +
+      '<p class="muted">يرى ولي الأمر مستوى ابنه والمهام المرسلة إليه فقط، بلا حساب. الرابط خاص بهذا الطالب وحده، ويعمل من أي جهاز ' +
+      (ghToken() ? 'لأن المزامنة مفعّلة.' : 'بعد تفعيل المزامنة؛ أما الآن فيعمل على هذا الجهاز فقط.') + '</p>' +
+      '<div class="linkbox">' + esc(link) + '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
+      '<button class="btn small" id="copyBtn">نسخ الرابط</button>' +
+      '<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('سلامًا عليكم، هذا رابط متابعة ' + s.name + ' في تطبيق خُطوة: ' + link) + '">إرساله عبر واتساب</a>' +
+      '<button class="btn small ghost" id="revokeBtn">إلغاء هذا الرابط</button>' +
+      '</div>' +
+      '<p class="muted" style="margin-top:6px">زر «إلغاء هذا الرابط» يوقف الرابط الحالي نهائيًا ويصنع رابطًا جديدًا عند الحاجة.</p></div>';
 
     /* السجل */
     h += '<div class="card"><h3>سجل المتابعة</h3><ul class="clean">';
@@ -284,6 +496,24 @@
       h += '<li><span class="badge">' + esc(e.date) + '</span> <b>' + esc(e.type) + '</b> — ' + esc(e.note) + '</li>';
     });
     app.innerHTML = h + '</ul></div>' + credit();
+
+    app.querySelector('#copyBtn').onclick = function () {
+      var done = function () { flashMsg = 'نُسخ الرابط؛ أرسله لولي الأمر بأي وسيلة.'; route(); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(done, function () { prompt('انسخ الرابط:', link); });
+      } else { prompt('انسخ الرابط:', link); }
+    };
+    app.querySelector('#revokeBtn').onclick = function () {
+      if (!confirm('إلغاء رابط ولي الأمر الحالي لـ«' + s.name + '»؟ لن يعمل الرابط القديم بعدها.')) return;
+      var oldTok = s.parentToken;
+      s.parentToken = token(24);
+      s.parentKey = b64url(crypto.getRandomValues(new Uint8Array(32)));
+      s.log.push({ date: today(), type: 'خصوصية', note: 'أُلغي رابط ولي الأمر السابق وصدر رابط جديد.' });
+      save(data);
+      if (ghToken()) deleteParentFile(oldTok, function () { publishAll(data); });
+      flashMsg = 'أُلغي الرابط السابق نهائيًا؛ انسخ الرابط الجديد وأرسله لولي الأمر.';
+      route();
+    };
 
     app.querySelector('#logBtn').onclick = function () {
       var r = app.querySelector('#ckRead').checked,
@@ -301,6 +531,7 @@
       });
       s.lastActive = today();
       save(data);
+      schedulePublish(data);
       flashMsg = 'سُجلت المحاولة بنجاح: أتقن ' + parts.join(' و') + '.';
       route();
     };
@@ -310,6 +541,7 @@
       s.level++;
       s.lastActive = today();
       save(data);
+      schedulePublish(data);
       location.hash = '#/certificate/' + s.id;
     };
   }
@@ -393,6 +625,7 @@
       s.log.push({ date: today(), type: 'تشخيص', note: 'تشخيص جديد: اعتمد المعلم مستوى «' + LEVELS[chosen].name + '».' });
       s.lastActive = today();
       save(data);
+      schedulePublish(data);
       flashMsg = 'تم اعتماد مستوى «' + LEVELS[chosen].name + '» بنجاح، وهذه نتيجة التشخيص محفوظة في ملف الطالب أدناه.';
       location.hash = '#/student/' + s.id;
     };
@@ -416,6 +649,62 @@
     app.innerHTML = h + credit();
   }
 
+  /* صفحة ولي الأمر السحابية: #/p/<token>.<key> — تعمل من أي جهاز */
+  function pageParentCloud(app, seg) {
+    var dot = seg.indexOf('.');
+    var tok = dot > 0 ? seg.slice(0, dot) : seg;
+    var key = dot > 0 ? seg.slice(dot + 1) : '';
+    app.innerHTML = '<div class="splash"><div class="logo">خُ</div>' +
+      '<div class="card"><h2>خُطوة</h2><p class="muted">جارٍ تحميل بيانات الطالب…</p></div></div>' + credit();
+
+    function fail(msg) {
+      /* محاولة أخيرة: البيانات المحلية على جهاز المعلم (روابط العرض القديمة) */
+      var s = findByToken(load(), tok);
+      if (s) { renderParentLocal(app, s); return; }
+      app.innerHTML = '<div class="splash"><div class="logo">خُ</div>' +
+        '<div class="card"><h2>تعذر فتح الرابط</h2><p>' + esc(msg) + '</p></div></div>' + credit();
+    }
+
+    if (!key) { fail('الرابط غير مكتمل؛ انسخه كاملًا من الرسالة التي أرسلها المعلم.'); return; }
+
+    sha256hex(tok).then(function (hash) {
+      return fetch(RAW_BASE + 'data/p/' + hash + '.json?t=' + Date.now()).then(function (r) {
+        if (!r.ok) throw new Error('http ' + r.status);
+        return r.json();
+      });
+    }).then(function (payload) {
+      return decryptJSON(b64urlDecode(key), payload);
+    }).then(function (p) {
+      renderParentCloud(app, p);
+    }).catch(function () {
+      fail('قد يكون المعلم ألغى هذا الرابط، أو لم تُنشر البيانات بعد. تواصل معه ليرسل لك الرابط الجديد.');
+    });
+  }
+
+  function renderParentCloud(app, p) {
+    var week = Date.now() - 7 * 86400000;
+    var wins = (p.log || []).filter(function (e) { return e.type === 'إتقان' && new Date(e.date).getTime() > week; });
+    var h = '<div class="parent-hero">' +
+      '<div class="slogan">خُطوة — معًا نحو التميز</div>' +
+      '<h1>متابعة الطالب: ' + esc(p.studentName) + '</h1>' +
+      '<div class="slogan">ولي الأمر: ' + esc(p.parentName) + '</div>' +
+      '</div>' +
+      '<div class="card"><h2>خطوة ابنك الحالية</h2>' + ladderHtmlNames(p.levels, p.levelIdx) + '</div>' +
+      '<div class="card"><h2>إنجازات هذا الأسبوع</h2>';
+    if (wins.length) {
+      wins.forEach(function (w) { h += '<div class="win">🏆 ' + esc(w.note) + ' <span class="muted">(' + esc(w.date) + ')</span></div>'; });
+    } else {
+      h += '<p class="muted">لا إنجازات جديدة هذا الأسبوع، وابنك مستمر على خطته.</p>';
+    }
+    h += '</div>' +
+      '<div class="card"><h2>المهمة المرسلة إليك</h2>' +
+      '<p><b>' + esc(p.task[0]) + '</b></p><p class="muted">' + esc(p.task[1]) + ' — ساعد ابنك في البيت بما يوافق مستواه.</p></div>' +
+      '<div class="card"><h2>كلمة لك</h2><p>' + ENCOURAGE[Math.floor(Math.random() * ENCOURAGE.length)] + '</p></div>' +
+      '<p class="muted" style="text-align:center">آخر تحديث من المعلم: ' + esc(String(p.updated || '').slice(0, 16).replace('T', ' ')) + '</p>';
+    app.innerHTML = h + credit();
+  }
+
+  /* صفحة ولي الأمر المحلية (توافق قديم / معاينة على جهاز المعلم) */
   function pageParent(app, tok) {
     var data = load();
     var s = findByToken(data, tok);
@@ -424,6 +713,10 @@
         '<div class="card"><h2>رابط غير صحيح</h2><p>هذا الرابط لا يقود إلى صفحة طالب. تأكد من نسخه كاملًا.</p></div></div>' + credit();
       return;
     }
+    renderParentLocal(app, s);
+  }
+
+  function renderParentLocal(app, s) {
     var week = Date.now() - 7 * 86400000;
     var wins = s.log.filter(function (e) { return e.type === 'إتقان' && new Date(e.date).getTime() > week; });
     var bank = TASK_BANK[s.level];
@@ -446,6 +739,37 @@
     app.innerHTML = h + credit();
   }
 
+  /* صفحة الإعداد: #/setup/<code> — تفعل المزامنة على جهاز المعلم */
+  function pageSetup(app, code) {
+    app.innerHTML = '<div class="splash"><div class="logo">خُ</div>' +
+      '<div class="card"><h2>تفعيل المزامنة</h2><p class="muted">جارٍ تفعيل المزامنة السحابية على هذا الجهاز…</p></div></div>' + credit();
+    sha256hex(code).then(function (hash) {
+      return fetch(RAW_BASE + 'data/setup/' + hash + '.json?t=' + Date.now()).then(function (r) {
+        if (!r.ok) throw new Error('http ' + r.status);
+        return r.json();
+      });
+    }).then(function (payload) {
+      if (!payload.exp || Date.now() > payload.exp) throw new Error('expired');
+      return sha256hex('khutwa-setup:' + code).then(function (khex) {
+        var kb = new Uint8Array(32);
+        for (var i = 0; i < 32; i++) kb[i] = parseInt(khex.slice(i * 2, i * 2 + 2), 16);
+        return decryptJSON(kb, payload);
+      });
+    }).then(function (plain) {
+      if (!plain || !plain.gh) throw new Error('bad');
+      setGhToken(plain.gh);
+      app.innerHTML = '<div class="splash"><div class="logo">خُ</div>' +
+        '<div class="card"><h2>تم تفعيل المزامنة ✓</h2>' +
+        '<p>أصبحت روابط أولياء الأمور تعمل من أي جهاز الآن. كل تحديث تسجله في التطبيق سيصلهم تلقائيًا.</p>' +
+        '<a class="btn block" href="#/dashboard">إلى لوحة التحكم</a></div></div>' + credit();
+      publishAll(load());
+    }).catch(function () {
+      app.innerHTML = '<div class="splash"><div class="logo">خُ</div>' +
+        '<div class="card"><h2>رابط الإعداد لم يعد صالحًا</h2>' +
+        '<p>روابط الإعداد تنتهي صلاحيتها خلال ساعتين. اطلب من مساعدك رابط إعداد جديدًا.</p></div></div>' + credit();
+    });
+  }
+
   /* ---------- التوجيه ---------- */
   function route() {
     var app = document.getElementById('app');
@@ -458,6 +782,8 @@
     else if ((m = h.match(/^#\/certificate\/(.+)$/))) pageCertificate(app, m[1]);
     else if (h === '#/diagnose') pageDiagnose(app);
     else if (h === '#/report') pageReport(app);
+    else if ((m = h.match(/^#\/p\/(.+)$/))) pageParentCloud(app, m[1]);
+    else if ((m = h.match(/^#\/setup\/(.+)$/))) pageSetup(app, m[1]);
     else if ((m = h.match(/^#\/parent\/(.+)$/))) pageParent(app, m[1]);
     else pageHome(app);
   }
