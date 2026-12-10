@@ -157,7 +157,7 @@
     express: 'عبّر بجملة مرتبة',
     find_word: 'اقرأ الفقرة، ثم اضغط كلمة',
     spell: 'اختر الكتابة الصحيحة لكلمة',
-    diag_intro: 'سنبدأ باختبار صغير لنعرف من أين تبدأ رحلتك. أجب بتركيز، ولا تقلق!',
+    diag_intro: 'سنبدأ باختبار صغير لنعرف من أين تبدأ رحلتك. اقرأ بصوت عالٍ، ولا تقلق!',
     diag_next: 'شكرًا لك! لننتقل إلى السؤال التالي.',
     diag_done: 'أحسنت! عرفنا من أين تبدأ رحلتك.'
   };
@@ -474,63 +474,142 @@
     }
   }
 
-  /* ---------- الاختبار التشخيصي الآلي عند أول دخول ---------- */
-  var DIAG_PER_STAGE = 3, DIAG_PASS = 2;
+  /* ---------- الاختبار التشخيصي المتدرج (10 مستويات) عند أول دخول ----------
+     التصحيح: علامة المعلم (أجاد / لم يُجد) أو تحقق ذاتي (يسمع الطالب القراءة الصحيحة ثم يقرر).
+     كل مستوى مربوط بمهارات من خارطة المراحل (164 مهارة / 13 مرحلة): المستوى الناجح تُعتبر مهاراته
+     متقنة تلقائيًا (وسم auto يستطيع المعلم عكسه)، وما تعثّر فيه أو لم يُختبر يبقى في الخطة. */
+  var DL_VOW = {
+    pairs: ['لَهُ', 'بِهِ', 'كَمْ', 'مَنْ', 'هَلْ', 'بَلْ', 'عَنْ', 'قَدْ', 'أَنْ', 'لَنْ'],
+    tri: ['قَلَم', 'جَمَل', 'شَجَر', 'كُتُب', 'رُسُل', 'قُفُل', 'عِنَب', 'نَمِر', 'كَتِف', 'حَذِر'],
+    sukun: ['كَلْب', 'شَمْس', 'بَحْر', 'نَجْم', 'حِبْر', 'دَرْس', 'قَلْب', 'زَهْر'],
+    madd: ['بَاب', 'نُور', 'فِيل', 'كِتَاب', 'جَمِيل', 'عُصْفُور', 'قَرِيب', 'سَمَاء'],
+    tanwin: ['كِتَابٌ', 'وَلَدٌ', 'بَيْتًا', 'قَلَمًا', 'كِتَابٍ', 'بَيْتٍ', 'وَرْدَةً', 'بَابٍ'],
+    shadda: ['مُعَلِّم', 'قِطَّة', 'سُلَّم', 'أُمّ', 'جَدّ', 'حَجّ', 'كُرَّاسَة', 'مَدَّ'],
+    shams: ['الشَّمْسُ', 'النَّجْمُ', 'الرَّجُلُ', 'السَّمَاءُ', 'التُّفَّاحُ'],
+    qamar: ['القَمَرُ', 'الكِتَابُ', 'البَيْتُ', 'الوَلَدُ', 'الحَدِيقَةُ'],
+    maqsura: ['عَلَى', 'إِلَى', 'حَتَّى', 'فَتَى', 'هُدَى', 'مُوسَى', 'لَيْلَى', 'سَلْمَى'],
+    s2: ['أَحْمَدُ نَشِيطٌ', 'السَّمَاءُ صَافِيَةٌ', 'المَطَرُ غَزِيرٌ', 'الوَرْدَةُ جَمِيلَةٌ'],
+    s3: ['يَلْعَبُ الوَلَدُ كُرَةً', 'تَشْرَبُ البِنْتُ الحَلِيبَ', 'القِطُّ يَشْرَبُ الحَلِيبَ', 'الشَّمْسُ سَاطِعَةٌ جِدًّا'],
+    s4: ['تَلْعَبُ البِنْتُ في الحَدِيقَةِ', 'ذَهَبَ الوَلَدُ إلى المَدْرَسَةِ', 'زَرَعَ أَبِي شَجَرَةً صَغِيرَةً', 'أُحِبُّ القِراءَةَ كُلَّ يَوْمٍ'],
+    s5: ['يَذْهَبُ الأَطْفَالُ إلى المَدْرَسَةِ صَبَاحًا', 'تَجْمَعُ النَّحْلَةُ الرَّحِيقَ مِنَ الأَزْهَارِ', 'يَقْرَأُ سَعِيدٌ القِصَّةَ كُلَّ مَسَاءٍ']
+  };
+  /* ranges: [مرحلة(0-based), من مهارة, إلى مهارة] — مربوطة بقاعدة المهارات الحالية */
+  var DIAG_LEVELS = [
+    { n: 1, name: 'قراءة الحروف', total: 6, pass: 5, big: 62, ranges: [[1, 0, 15], [2, 0, 7]], items: function () { return sample(LETTERS, 6).map(function (L) { return { t: L, say: LETTER_NAMES[L] }; }); } },
+    { n: 2, name: 'مقاطع من حرفين', total: 4, pass: 3, big: 56, ranges: [[3, 0, 7]], items: function () { return sample(DL_VOW.pairs, 4); } },
+    { n: 3, name: 'كلمات ثلاثية بالفتح والضم والكسر', total: 4, pass: 3, big: 52, ranges: [[3, 8, 12]], items: function () { return sample(DL_VOW.tri, 4); } },
+    { n: 4, name: 'كلمات بها مقطع ساكن', total: 4, pass: 3, big: 52, ranges: [[4, 0, 2]], items: function () { return sample(DL_VOW.sukun, 4); } },
+    { n: 5, name: 'كلمات بها مد', total: 4, pass: 3, big: 52, ranges: [[5, 0, 5]], items: function () { return sample(DL_VOW.madd, 4); } },
+    { n: 6, name: 'كلمات بها تنوين', total: 4, pass: 3, big: 52, ranges: [[4, 6, 11]], items: function () { return sample(DL_VOW.tanwin, 4); } },
+    { n: 7, name: 'كلمات بها شدة', total: 4, pass: 3, big: 52, ranges: [[4, 3, 5]], items: function () { return sample(DL_VOW.shadda, 4); } },
+    { n: 8, name: 'كلمات بها اللام القمرية والشمسية', total: 4, pass: 3, big: 46, ranges: [[6, 0, 2]], items: function () { return shuffle(sample(DL_VOW.shams, 2).concat(sample(DL_VOW.qamar, 2))); } },
+    { n: 9, name: 'كلمات بها ألف مقصورة', total: 4, pass: 3, big: 52, ranges: [[6, 11, 11]], items: function () { return sample(DL_VOW.maqsura, 4); } },
+    { n: 10, name: 'جمل بسيطة متدرجة الطول (كلمتان ثم ثلاث ثم أربع ثم خمس)', total: 4, pass: 4, big: 32, sentences: true,
+      items: function () { return [sample(DL_VOW.s2, 1)[0], sample(DL_VOW.s3, 1)[0], sample(DL_VOW.s4, 1)[0], sample(DL_VOW.s5, 1)[0]]; } }
+  ];
+  function itemText(it) { return typeof it === 'string' ? it : it.t; }
+  function itemSay(it) { return typeof it === 'string' ? it : (it.say || it.t); }
+
   window.pagePlayDiag = function (app, stId) {
     var data = K.load();
     var s = K.findStudent(data, stId);
     if (!s) { location.hash = '#/play'; return; }
     var STAGES = K.getStages();
-    var g = 0, q = 0, stageRounds = null, correct = 0, results = [], asked = 0;
+    var mode = 'teacher', li = 0, ii = 0, items = null, correct = 0, marks = [], levels = [], failedLevels = 0;
 
     function intro() {
       app.innerHTML = '<div class="p-top"><a href="#/play" class="p-home">🏠</a><b>' + esc(s.name) + '</b><span></span></div><div class="p-wrap">' +
         '<div class="p-qcard p-result"><div class="p-bigstars">🧭</div>' +
         '<div class="p-skillname" style="font-size:30px;color:#163a66">اختبار البداية</div>' +
-        '<p class="p-note" style="font-size:22px">' + esc(PHRASES.diag_intro) + '</p>' +
-        '<button class="p-bigbtn" id="startBtn">▶ هيا نبدأ</button></div></div>';
-      app.querySelector('#startBtn').onclick = nextQuestion;
+        '<p class="p-note" style="font-size:20px">' + esc(PHRASES.diag_intro) + '</p>' +
+        '<p class="p-note" style="font-size:18px">عشرة مستويات قصيرة من الحروف إلى الجمل، تقرأ فيها بصوت عالٍ، ثم يُحدَّد التصحيح:</p>' +
+        '<div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">' +
+        '<button class="p-bigbtn" id="mT">👩‍🏫 مع المعلم (أجاد / لم يُجد)</button>' +
+        '<button class="p-bigbtn p-nextbtn" id="mS">🙋 أصحّح بنفسي (تحقق ذاتي)</button></div></div></div>';
+      app.querySelector('#mT').onclick = function () { mode = 'teacher'; nextItem(); };
+      app.querySelector('#mS').onclick = function () { mode = 'self'; nextItem(); };
       speak([PHRASES.diag_intro]);
     }
-    function nextQuestion() {
-      if (!stageRounds) {
-        stageRounds = buildActivity(g, STAGES[g].skills[0].name).rounds.slice(0, DIAG_PER_STAGE);
-        q = 0; correct = 0;
+    function nextItem() {
+      var L = DIAG_LEVELS[li];
+      if (!items) { items = L.items(); ii = 0; correct = 0; marks = []; }
+      if (ii >= items.length) {
+        var passed = correct >= L.pass;
+        levels.push({ n: L.n, name: L.name, correct: correct, total: items.length, passed: passed, marks: marks.slice() });
+        if (!passed) failedLevels++;
+        items = null;
+        li++;
+        if (li >= DIAG_LEVELS.length || failedLevels >= 2) return finishDiag();
+        return levelBreak();
       }
-      if (q >= stageRounds.length) {
-        var passed = correct >= Math.min(DIAG_PASS, stageRounds.length);
-        results.push({ g: g, name: STAGES[g].name, correct: correct, total: stageRounds.length, passed: passed });
-        if (!passed || g >= STAGES.length - 1) return finishDiag(passed ? g : g);
-        g++; stageRounds = null;
-        return nextQuestion();
-      }
-      var R = stageRounds[q];
-      asked++;
-      playRound(app, R, { back: '#/play', icon: '🏠', title: 'اختبار البداية', counter: '🧭 ' + (g + 1) + '/' + STAGES.length, neutral: true }, function (ok) {
+      var it = items[ii];
+      var txt = itemText(it);
+      var h = '<div class="p-top"><a href="#/play" class="p-home">🏠</a><b>المستوى ' + L.n + ' من ' + DIAG_LEVELS.length + '</b><span class="p-stars">' + (ii + 1) + '/' + items.length + '</span></div><div class="p-wrap">' +
+        '<div class="p-qcard"><div class="p-skillname" style="font-size:20px">' + esc(L.name) + '</div>' +
+        '<p class="p-note">اقرأ بصوت عالٍ ما تراه:</p>' +
+        '<div class="p-bigtext" style="font-size:' + L.big + 'px;line-height:1.7;color:#163a66">' + esc(txt) + '</div>';
+      if (mode === 'self') h += '<button class="p-sound big" id="hearBtn">🔊 اسمع القراءة الصحيحة</button>';
+      h += '<div class="p-opts" style="gap:10px">' +
+        '<button class="p-opt hit" id="okB" style="font-size:26px;min-width:140px">' + (mode === 'self' ? '✅ قرأتُها صح' : '✅ أجاد') + '</button>' +
+        '<button class="p-opt miss" id="noB" style="font-size:26px;min-width:140px">' + (mode === 'self' ? '🌱 لم أقرأها صح' : '❌ لم يُجد') + '</button></div>' +
+        '<p class="p-note" style="font-size:15px">' + (mode === 'self' ? 'قارن قراءتك بالقراءة الصحيحة ثم اختر بصدق.' : 'يضغط المعلم بعد أن يسمع القراءة.') + '</p></div></div>';
+      app.innerHTML = h;
+      if (mode === 'self') app.querySelector('#hearBtn').onclick = function () { speak([itemSay(it)]); };
+      var done = false;
+      function mark(ok) {
+        if (done) return; done = true;
         if (ok) correct++;
-        q++;
-        nextQuestion();
-      });
+        marks.push(!!ok); ii++; nextItem();
+      }
+      app.querySelector('#okB').onclick = function () { mark(true); };
+      app.querySelector('#noB').onclick = function () { mark(false); };
     }
-    function finishDiag(startStage) {
+    function levelBreak() {
+      var L = DIAG_LEVELS[li];
+      app.innerHTML = '<div class="p-top"><a href="#/play" class="p-home">🏠</a><b>أحسنت!</b><span class="p-stars">' + li + '/' + DIAG_LEVELS.length + '</span></div><div class="p-wrap">' +
+        '<div class="p-qcard p-result"><div class="p-bigstars">⭐</div>' +
+        '<p class="p-note" style="font-size:22px">المستوى التالي:</p><div class="p-skillname" style="font-size:24px;color:#163a66">' + esc(L.name) + '</div>' +
+        '<button class="p-bigbtn" id="goB">▶ التالي</button></div></div>';
+      app.querySelector('#goB').onclick = nextItem;
+    }
+    function finishDiag() {
       var tot = 0, cor = 0;
-      results.forEach(function (r) { tot += r.total; cor += r.correct; });
+      levels.forEach(function (r) { tot += r.total; cor += r.correct; });
       var pct = tot ? Math.round(100 * cor / tot) : 0;
-      K.applyStart(s, startStage);
-      s.diag = { date: K.today(), results: results, startStage: startStage, auto: true, reviewed: false, pct: pct, correct: cor, total: tot };
-      if (!s.baseline) s.baseline = { date: K.today(), stage: startStage, stageName: STAGES[startStage].name, pct: K.overallPct(s), auto: true };
-      s.tests.push({ date: K.today(), kind: 'اختبار تشخيصي', skillId: '', skill: 'تشخيص آلي عند أول دخول', stage: STAGES[startStage].name, score: pct, passed: cor, trials: tot });
-      s.log.push({ date: K.today(), type: 'تشخيص', note: 'اختبار تشخيصي آلي (' + cor + '/' + tot + '): تبدأ الخطة من مرحلة «' + STAGES[startStage].name + '» — بانتظار مراجعة المعلم.' });
+      K.clearAutoMarks(s);
+      K.autoMarkRange(s, 0, 0, STAGES[0].skills.length - 1); /* الوعي الصوتي: غير مُقيَّم في هذا الاختبار */
+      levels.forEach(function (r) {
+        var L = DIAG_LEVELS[r.n - 1];
+        if (L.sentences) {
+          var m = r.marks; /* كلمتان، ثلاث، أربع، خمس: سلسلة متصلة */
+          if (m[0]) K.autoMarkRange(s, 8, 0, 0);
+          if (m[0] && m[1]) K.autoMarkRange(s, 8, 1, 1);
+          if (m[0] && m[1] && m[2] && m[3]) K.autoMarkRange(s, 8, 2, 2);
+        } else if (r.passed) {
+          L.ranges.forEach(function (x) { K.autoMarkRange(s, x[0], x[1], x[2]); });
+        }
+      });
+      var startStage = K.currentStage(s), nx = K.nextSkill(s);
+      var firstFail = null;
+      levels.forEach(function (r) { if (!r.passed && !firstFail) firstFail = r; });
+      s.diag = { date: K.today(), version: 2, mode: mode, levels: levels, startStage: startStage, startSkill: nx.i, firstFail: firstFail ? firstFail.n : null,
+        untested: DIAG_LEVELS.length - levels.length, auto: true, reviewed: false, pct: pct, correct: cor, total: tot,
+        results: levels.map(function (r) { return { n: r.n, name: r.name, correct: r.correct, total: r.total, passed: r.passed }; }) };
+      s.baseline = { date: K.today(), stage: startStage, stageName: STAGES[startStage].name, pct: K.overallPct(s), auto: true };
+      s.tests.push({ date: K.today(), kind: 'اختبار تشخيصي', skillId: '', skill: 'تشخيص متدرج (' + (mode === 'self' ? 'تحقق ذاتي' : 'علامة المعلم') + ')', stage: STAGES[startStage].name, score: pct, passed: cor, trials: tot });
+      s.log.push({ date: K.today(), type: 'تشخيص', note: 'اختبار تشخيصي متدرج (' + cor + '/' + tot + '): ' + (firstFail ? 'أول تعثر في «' + firstFail.name + '»' : 'اجتاز كل المستويات') + '؛ تبدأ الخطة من «' + STAGES[startStage].skills[nx.i].name + '» (' + STAGES[startStage].name + ') — بانتظار مراجعة المعلم.' });
       s.lastActive = K.today();
       K.save(data);
       K.schedulePublish(data);
-      var skills = K.planSkills(s, 5);
+      var plan = K.planSkills(s, 5);
       var h = '<div class="p-top"><a href="#/play" class="p-home">🏠</a><b>رحلتك تبدأ!</b><span></span></div><div class="p-wrap">' +
         '<div class="p-qcard p-result"><div class="p-bigstars">🌱</div>' +
-        '<div class="p-skillname" style="font-size:26px;color:#163a66">نقطة انطلاقك</div>' +
-        '<div class="p-mastered" style="color:#1d4e89">' + esc(STAGES[startStage].name) + '</div>' +
-        '<p class="p-note" style="font-size:20px">خطواتك الأولى:</p><ul class="clean" style="text-align:right;font-size:22px">' +
-        skills.map(function (x) { return '<li>' + (x.i + 1) + '. ' + esc(STAGES[x.g].skills[x.i].name) + '</li>'; }).join('') + '</ul>' +
+        '<div class="p-skillname" style="font-size:24px;color:#163a66">نقطة انطلاقك</div>' +
+        '<div class="p-mastered" style="color:#1d4e89;font-size:22px">' + esc(STAGES[startStage].name) + '</div>' +
+        '<ul class="clean" style="text-align:right;font-size:18px;margin:8px 0">' +
+        levels.map(function (r) { return '<li>' + (r.passed ? '✅' : '🌱') + ' ' + esc(r.name.split(' (')[0]) + '</li>'; }).join('') + '</ul>' +
+        '<p class="p-note" style="font-size:20px">خطواتك الأولى:</p><ul class="clean" style="text-align:right;font-size:20px">' +
+        plan.map(function (x) { return '<li>' + esc(STAGES[x.g].skills[x.i].name) + '</li>'; }).join('') + '</ul>' +
         '<a class="p-bigbtn" href="#/play/' + s.id + '" style="margin-top:12px">🗺️ ابدأ رحلتي</a></div></div>';
       app.innerHTML = h;
       speak([PHRASES.diag_done]);

@@ -91,6 +91,12 @@
       if (k.auto) { k.state = 0; delete k.mastered; delete k.auto; }
     }
   }
+  function autoMarkRange(s, g, i1, i2) {
+    for (var i = i1; i <= i2 && i < STAGES[g].skills.length; i++) {
+      var k = skillOf(s, g, i);
+      if (k.state === 0) { k.state = 2; k.mastered = today(); k.auto = true; }
+    }
+  }
   function applyStart(s, chosen) {
     clearAutoMarks(s);
     for (var g = 0; g < chosen; g++) {
@@ -800,10 +806,10 @@
     if (s.diag) {
       var dg = s.diag;
       h += '<div class="card"><h3>الخطة من الاختبار التشخيصي الآلي ' + (dg.reviewed ? '<span class="badge green">اعتمدها المعلم</span>' : '<span class="badge gold">بانتظار مراجعتك</span>') + '</h3>' +
-        '<p class="muted">أجراه الطالب بنفسه بتاريخ ' + esc(dg.date) + ' (' + dg.correct + '/' + dg.total + ' = ' + dg.pct + '%)؛ صحّحه التطبيق تلقائيًا، وبنى الخطة من نتيجته. القرار الأخير لك: عدّل مرحلة البدء أو اعتمد الخطة.</p>' +
+        '<p class="muted">أُجري بتاريخ ' + esc(dg.date) + ' بنمط «' + (dg.mode === 'self' ? 'تحقق ذاتي من الطالب' : 'علامة المعلم') + '» (' + dg.correct + '/' + dg.total + ' = ' + dg.pct + '%). ' + (dg.firstFail ? 'أول تعثر: المستوى ' + dg.firstFail + '. ' : '') + 'بُنيت الخطة تلقائيًا: المستويات الناجحة اعتُبرت متقنة (وسم تلقائي)، والباقي يبقى في الخطة بالتدرج. القرار الأخير لك: عدّل مرحلة البدء أو اعتمد الخطة.' + (dg.mode === 'self' ? ' <b>تنبيه:</b> التصحيح كان ذاتيًا؛ يُنصح بتأكيده بسماع الطالب.' : '') + ' مرحلة «الوعي الصوتي» لا يقيسها الاختبار فاعتُبرت متقنة؛ أعدها بتعديل مرحلة البدء إن لزم.</p>' +
         '<div class="rows">' + dg.results.map(function (r) {
-          return '<div class="rowline"><span>' + (r.g + 1) + '. ' + esc(r.name) + '</span><span class="badge ' + (r.passed ? 'green' : 'red') + '">' + r.correct + '/' + r.total + (r.passed ? ' ✓' : '') + '</span></div>';
-        }).join('') + '</div>' +
+          return '<div class="rowline"><span>' + (r.n || (r.g + 1)) + '. ' + esc(r.name) + '</span><span class="badge ' + (r.passed ? 'green' : 'red') + '">' + r.correct + '/' + r.total + (r.passed ? ' ✓' : ' يحتاج تدريبًا') + '</span></div>';
+        }).join('') + (dg.untested ? '<div class="rowline"><span class="muted">' + dg.untested + ' مستويات لم تُختبر (توقف الاختبار بعد مستويين متعثرين لرفق الطالب).</span></div>' : '') + '</div>' +
         '<p style="margin-top:10px"><b>المهارات الأولى في الخطة:</b></p><ol style="margin:4px 18px">' +
         planSkills(s, 5).map(function (x) { return '<li>' + esc(skillName(x.g, x.i)) + ' <span class="muted">(' + esc(STAGES[x.g].name) + ')</span></li>'; }).join('') + '</ol>' +
         '<div class="skill-checks"><select id="planStage" style="padding:10px;border-radius:8px;border:1px solid var(--line);font-family:inherit;font-size:15px">' +
@@ -2048,7 +2054,7 @@
     recordSession: recordSession, skillOf: skillOf, stageStats: stageStats,
     overallPct: overallPct, currentStage: currentStage, nextSkill: nextSkill,
     getStages: function () { return STAGES; }, esc: esc, today: today,
-    schedulePublish: schedulePublish, normStudent: normStudent, applyStart: applyStart, planSkills: planSkills,
+    schedulePublish: schedulePublish, normStudent: normStudent, applyStart: applyStart, planSkills: planSkills, autoMarkRange: autoMarkRange, clearAutoMarks: clearAutoMarks,
     syncMsg: function () { return syncState.msg; }, publishAll: publishAll
   };
 
