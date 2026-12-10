@@ -68,7 +68,7 @@
         id: 'st' + (i + 1),
         name: 'طالب تجريبي ' + (i + 1),
         parentName: 'ولي أمر تجريبي ' + (i + 1),
-        parentToken: 'demo-tok-' + (i + 1),
+        parentToken: token(24),
         level: lv,
         log: log,
         tasks: [],
@@ -658,9 +658,6 @@
       '<div class="card"><h2>خُطوة</h2><p class="muted">جارٍ تحميل بيانات الطالب…</p></div></div>' + credit();
 
     function fail(msg) {
-      /* محاولة أخيرة: البيانات المحلية على جهاز المعلم (روابط العرض القديمة) */
-      var s = findByToken(load(), tok);
-      if (s) { renderParentLocal(app, s); return; }
       app.innerHTML = '<div class="splash"><div class="logo">خُ</div>' +
         '<div class="card"><h2>تعذر فتح الرابط</h2><p>' + esc(msg) + '</p></div></div>' + credit();
     }
