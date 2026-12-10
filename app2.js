@@ -1723,6 +1723,7 @@
         var kept = 0;
         due.forEach(function (d, x) {
           var k = skillOf(s, d.r.g, d.r.i);
+          k.hits.push([marks[x]]);
           if (marks[x]) { k.state = 2; k.mastered = today(); kept++; }
           else k.state = 3;
         });
