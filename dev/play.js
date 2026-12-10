@@ -245,7 +245,7 @@
       var x = K.overallPct(s);
       h += '<a class="p-kid" href="#/play/' + s.id + '"><div class="p-avatar">🧒</div>' +
         '<div class="p-kidname">' + esc(s.name) + '</div>' +
-        '<div class="p-kidmeta">⭐ ' + (s.stars || 0) + ' · ' + x + '%</div></a>';
+        '<div class="p-kidmeta">⭐ ' + (s.stars || 0) + ' · ' + x + '%</div>' + (s.diag ? '' : '<div class="p-kidmeta" style="color:#b8860b;font-weight:700">🧭 اختبار البداية</div>') + '</a>';
     });
     h += '</div><p class="p-note">نسخة تجريبية — أسماء وهمية</p>';
     app.innerHTML = h;
@@ -257,7 +257,7 @@
     var data = K.load();
     var s = K.findStudent(data, stId);
     if (!s) { location.hash = '#/play'; return; }
-    if (!s.diag && (s.redoDiag || (!s.baseline && (!s.tests || !s.tests.length)))) { location.hash = '#/play/' + s.id + '/diag'; return; }
+    if (!s.diag && (s.redoDiag || !s.diagSkipped)) { location.hash = '#/play/' + s.id + '/diag'; return; }
     var STAGES = K.getStages();
     var cur = K.currentStage(s);
     var nx = K.nextSkill(s);
@@ -265,6 +265,7 @@
     var h = '<div class="p-top"><a href="#/play" class="p-home">🏠</a><b>' + esc(s.name) + '</b>' +
       '<span class="p-stars">⭐ ' + (s.stars || 0) + '</span></div><div class="p-wrap">';
 
+    if (!s.diag) h += '<div class="p-next" style="border:3px solid #e0a820"><div class="p-nextlabel">ابدأ رحلتك من هنا</div><a class="p-bigbtn" href="#/play/' + s.id + '/diag">🧭 ابدأ اختبار البداية</a></div>';
     /* زر الخطوة التالية الكبير */
     h += '<div class="p-next">' +
       '<div class="p-nextlabel">خطوتك التالية</div>' +
@@ -525,7 +526,9 @@
         '<p class="p-note" style="font-size:18px">عشرة مستويات قصيرة من الحروف إلى الجمل، تقرأ فيها بصوت عالٍ، ثم يُحدَّد التصحيح:</p>' +
         '<div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">' +
         '<button class="p-bigbtn" id="mT">👩‍🏫 مع المعلم (أجاد / لم يُجد)</button>' +
-        '<button class="p-bigbtn p-nextbtn" id="mS">🙋 أصحّح بنفسي (تحقق ذاتي)</button></div></div></div>';
+        '<button class="p-bigbtn p-nextbtn" id="mS">🙋 أصحّح بنفسي (تحقق ذاتي)</button>' +
+        '<button class="p-sound" id="skipD" style="align-self:center">لاحقًا</button></div></div></div>';
+      app.querySelector('#skipD').onclick = function () { s.diagSkipped = true; K.save(data); location.hash = '#/play/' + s.id; };
       app.querySelector('#mT').onclick = function () { mode = 'teacher'; nextItem(); };
       app.querySelector('#mS').onclick = function () { mode = 'self'; nextItem(); };
       speak([PHRASES.diag_intro]);

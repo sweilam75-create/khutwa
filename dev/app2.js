@@ -556,8 +556,12 @@
       return (Date.now() - new Date(s.lastActive).getTime()) > 13 * 86400000;
     });
 
+    var undiag = students.filter(function (x) { return !x.diag; });
     var h = topbar('#/dashboard') + flashHtml() +
       '<div class="notice">تنبيه: هذه نسخة تجريبية ببيانات وهمية للمراجعة فقط.</div>' +
+      (undiag.length ? '<div class="card" style="border:2px solid var(--gold)"><h3>🧭 الاختبار التشخيصي (عشرة مستويات)</h3>' +
+        '<p>' + undiag.length + ' من ' + students.length + ' طلاب لم يُجرَ لهم الاختبار التشخيصي بعد. بعد الاختبار تُبنى الخطة العلاجية تلقائيًا من أول مستوى تعثّر، وتراجعها وتعتمدها.</p>' +
+        undiag.slice(0, 8).map(function (x) { return '<a class="btn small" style="margin:3px" href="#/play/' + x.id + '/diag">ابدأ اختبار ' + esc(x.name) + '</a>'; }).join('') + '</div>' : '') +
       '<div class="card"><h3>المزامنة السحابية (روابط أولياء الأمور)</h3>' +
       '<div id="syncBadge"></div>' +
       '<p class="muted">عند تفعيلها تُنشر بيانات كل طالب مشفرةً، فيعمل رابط ولي الأمر من أي جهاز.</p>' +
