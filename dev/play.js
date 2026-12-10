@@ -257,7 +257,7 @@
     var data = K.load();
     var s = K.findStudent(data, stId);
     if (!s) { location.hash = '#/play'; return; }
-    if (!s.diag && !s.baseline && (!s.tests || !s.tests.length)) { location.hash = '#/play/' + s.id + '/diag'; return; }
+    if (!s.diag && (s.redoDiag || (!s.baseline && (!s.tests || !s.tests.length)))) { location.hash = '#/play/' + s.id + '/diag'; return; }
     var STAGES = K.getStages();
     var cur = K.currentStage(s);
     var nx = K.nextSkill(s);
@@ -592,6 +592,7 @@
       var startStage = K.currentStage(s), nx = K.nextSkill(s);
       var firstFail = null;
       levels.forEach(function (r) { if (!r.passed && !firstFail) firstFail = r; });
+      delete s.redoDiag;
       s.diag = { date: K.today(), version: 2, mode: mode, levels: levels, startStage: startStage, startSkill: nx.i, firstFail: firstFail ? firstFail.n : null,
         untested: DIAG_LEVELS.length - levels.length, auto: true, reviewed: false, pct: pct, correct: cor, total: tot,
         results: levels.map(function (r) { return { n: r.n, name: r.name, correct: r.correct, total: r.total, passed: r.passed }; }) };

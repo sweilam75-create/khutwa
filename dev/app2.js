@@ -988,7 +988,7 @@
     var pr = app.querySelector('#planRedo');
     if (pr) pr.onclick = function () {
       if (!confirm('إعادة التشخيص الآلي: تُلغى المهارات التي اعتُبرت متقنة تلقائيًا، ويُعاد اختبار الطالب عند دخوله. تأكيد؟')) return;
-      clearAutoMarks(s); delete s.diag;
+      clearAutoMarks(s); delete s.diag; s.redoDiag = true;
       if (s.baseline && s.baseline.auto) delete s.baseline;
       s.log.push({ date: today(), type: 'تشخيص', note: 'طُلبت إعادة الاختبار التشخيصي الآلي.' });
       save(data); schedulePublish(data);
