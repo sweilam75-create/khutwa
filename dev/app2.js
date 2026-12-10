@@ -1353,7 +1353,7 @@
       '<div class="slogan">خطوة — رحلة التقدم والتميز</div>' +
       '<h1>متابعة الطالب: ' + esc(p.studentName) + '</h1>' +
       '<div class="slogan">ولي الأمر: ' + esc(p.parentName) + '</div>' +
-      '<div class="slogan" style="margin-top:6px">ما أتقنه ابنك حتى الآن: ' + p.overall + '%</div>' +
+      '<div class="slogan" style="margin-top:6px">' + (p.overall > 0 ? 'ما أتقنه ابنك حتى الآن: ' + p.overall + '%' : 'بداية رحلة جميلة نحو التميز') + '</div>' +
       '</div>' +
       '<div class="card"><h2>خريطة رحلة ابنك</h2><div class="ladder">';
     (p.stages || []).forEach(function (st, g) {
