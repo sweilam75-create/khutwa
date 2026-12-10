@@ -1,4 +1,4 @@
-/* خُطوة v2 — نظام المهارات الاثنتي عشرة ونموذج الإتقان الرباعي
+/* خطوة v2 — نظام المهارات الاثنتي عشرة ونموذج الإتقان الرباعي
    وفق وثيقة الرؤية المعتمدة — فكرة وتنفيذ الأستاذ سويلم أحمد
    يُحمَّل بعد skills.js (خارطة STAGES) */
 (function () {
@@ -172,7 +172,7 @@
     });
     return k.state;
   }
-/* خُطوة v2 — المزامنة والتشفير (نفس آلية النسخة الأولى) + عناصر واجهة مشتركة */
+/* خطوة v2 — المزامنة والتشفير (نفس آلية النسخة الأولى) + عناصر واجهة مشتركة */
 
   function b64url(bytes) {
     var bin = '';
@@ -345,7 +345,7 @@
     links.forEach(function (l) {
       nav += '<a href="' + l[0] + '"' + (active === l[0] ? ' class="active"' : '') + '>' + l[1] + '</a>';
     });
-    return '<div class="topbar"><div class="brand">خُطوة<small>معًا نحو التميز</small></div><nav>' + nav + '</nav></div>';
+    return '<div class="topbar"><div class="brand"><img src="icons/icon-192.png" alt="">خطوة<small>معًا نحو التميز</small></div><nav>' + nav + '</nav></div>';
   }
 
   function credit() {
@@ -370,13 +370,13 @@
     });
     return h + '</div>';
   }
-/* خُطوة v2 — صفحات المعلم (١) */
+/* خطوة v2 — صفحات المعلم (١) */
 
   function pageHome(app) {
     app.innerHTML =
       '<div class="splash">' +
-      '<div class="logo">خُ</div>' +
-      '<h1>خُطوة</h1>' +
+      '<img class="brand-logo" src="icons/icon-192.png" alt="شعار خطوة">' +
+      '<h1>خطوة</h1>' +
       '<div class="slogan">معًا نحو التميز</div>' +
       '<div class="sub">متابعة · علاج · تقدم — لطلاب اللغة العربية المتعثرين، خطوة خطوة من الحرف إلى الطلاقة</div>' +
       '<div class="stairs"><span></span><span></span><span></span><span></span><span></span><span></span></div>' +
@@ -509,7 +509,7 @@
       route();
     };
   }
-/* خُطوة v2 — ملف المهارات الفردي + جلسة التدريب */
+/* خطوة v2 — ملف المهارات الفردي + جلسة التدريب */
 
   function pageStudent(app, id) {
     var data = load();
@@ -557,7 +557,7 @@
       '<div class="linkbox">' + esc(link) + '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
       '<button class="btn small" id="copyBtn">نسخ الرابط</button>' +
-      '<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('سلامًا عليكم، هذا رابط متابعة ' + s.name + ' في تطبيق خُطوة: ' + link) + '">إرساله عبر واتساب</a>' +
+      '<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('سلامًا عليكم، هذا رابط متابعة ' + s.name + ' في تطبيق خطوة: ' + link) + '">إرساله عبر واتساب</a>' +
       '<button class="btn small ghost" id="revokeBtn">إلغاء هذا الرابط</button>' +
       '</div></div>';
 
@@ -658,7 +658,7 @@
       location.hash = '#/dashboard';
     };
   }
-/* خُطوة v2 — التشخيص المرحلي + التقارير */
+/* خطوة v2 — التشخيص المرحلي + التقارير */
 
   function pageDiagnose(app) {
     var data = load();
@@ -768,7 +768,7 @@
     });
     app.innerHTML = h + '</div></div>' + credit();
   }
-/* خُطوة v2 — شهادة المرحلة + صفحة ولي الأمر + الإعداد + التوجيه */
+/* خطوة v2 — شهادة المرحلة + صفحة ولي الأمر + الإعداد + التوجيه */
 
   var ENCOURAGE = [
     'ابنك يتقدم بثبات، استمر في تشجيعه.',
@@ -787,7 +787,7 @@
       '<div class="cert">' +
       '<div class="slogan" style="color:var(--gold);font-weight:700">بسم الله الرحمن الرحيم</div>' +
       '<h2>شهادة إتمام مرحلة</h2>' +
-      '<p>يشهد تطبيق خُطوة بأن الطالب</p>' +
+      '<p>يشهد تطبيق خطوة بأن الطالب</p>' +
       '<div class="who">' + esc(s.name) + '</div>' +
       '<p>قد أتم بإتقان مرحلة</p>' +
       '<div class="who" style="color:var(--green)">«' + esc(STAGES[g].name) + '»</div>' +
@@ -807,7 +807,7 @@
     var tok = dot > 0 ? seg.slice(0, dot) : seg;
     var key = dot > 0 ? seg.slice(1 + dot) : '';
     app.innerHTML = '<div class="splash"><div class="logo">خُ</div>' +
-      '<div class="card"><h2>خُطوة</h2><p class="muted">جارٍ تحميل بيانات الطالب…</p></div></div>' + credit();
+      '<div class="card"><h2>خطوة</h2><p class="muted">جارٍ تحميل بيانات الطالب…</p></div></div>' + credit();
 
     function fail(msg) {
       app.innerHTML = '<div class="splash"><div class="logo">خُ</div>' +
@@ -840,7 +840,7 @@
     var week = Date.now() - 7 * 86400000;
     var wins = (p.log || []).filter(function (e) { return e.type === 'إتقان' && new Date(e.date).getTime() > week; });
     var h = '<div class="parent-hero">' +
-      '<div class="slogan">خُطوة — رحلة التقدم والتميز</div>' +
+      '<div class="slogan">خطوة — رحلة التقدم والتميز</div>' +
       '<h1>متابعة الطالب: ' + esc(p.studentName) + '</h1>' +
       '<div class="slogan">ولي الأمر: ' + esc(p.parentName) + '</div>' +
       '<div class="slogan" style="margin-top:6px">الإتقان العام: ' + p.overall + '%</div>' +

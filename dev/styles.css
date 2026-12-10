@@ -1,10 +1,10 @@
 :root {
-  --blue: #1d4e89;
-  --blue-dark: #163a66;
+  --blue: #1d5c9e;
+  --blue-dark: #2a519d;
   --blue-soft: #e8f0f9;
   --green: #2e8b57;
   --green-soft: #e6f4ec;
-  --gold: #c9a227;
+  --gold: #e8a41c;
   --gold-soft: #faf3dd;
   --ink: #22242a;
   --ink-2: #5a5d66;
@@ -27,7 +27,7 @@ body {
 .splash .logo {
   width: 110px; height: 110px; margin: 0 auto 18px;
   border-radius: 50%;
-  background: linear-gradient(145deg, var(--blue), var(--blue-dark));
+  background: linear-gradient(145deg, #2a519d, #1d74a7 55%, #2fa8c9);
   color: #fff; display: flex; align-items: center; justify-content: center;
   font-size: 34px; font-weight: 700;
   border: 4px solid var(--gold);
@@ -47,6 +47,7 @@ body {
 
 /* Header */
 .topbar {
+  background: linear-gradient(135deg, #2a519d, #1d74a7 55%, #2fa8c9);
   display: flex; align-items: center; justify-content: space-between;
   background: var(--blue); color: #fff;
   padding: 10px 16px; border-radius: 14px; margin-bottom: 16px;
@@ -150,7 +151,7 @@ body {
 .cert p { color: var(--ink-2); }
 
 /* Parent view */
-.parent-hero { background: linear-gradient(145deg, var(--blue), var(--blue-dark)); color: #fff; border-radius: 16px; padding: 24px 18px; text-align: center; margin-bottom: 14px; }
+.parent-hero { background: linear-gradient(145deg, #2a519d, #1d74a7 55%, #2fa8c9); color: #fff; border-radius: 16px; padding: 24px 18px; text-align: center; margin-bottom: 14px; }
 .parent-hero h1 { font-size: 22px; }
 .parent-hero .slogan { color: var(--gold-soft); font-size: 13px; }
 .win { background: var(--green-soft); border-radius: 10px; padding: 10px 14px; margin: 6px 0; font-size: 14px; }
@@ -185,3 +186,6 @@ details summary { cursor: pointer; }
 .trial { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
 .trial.ok { border-color: var(--green); background: #f0faf3; }
 .trial.no { border-color: var(--red); background: #fdf3f2; }
+
+.splash .brand-logo { width: 132px; height: 132px; border-radius: 30px; box-shadow: 0 8px 24px rgba(29,92,158,.35); margin-bottom: 10px; }
+.topbar .brand img { width: 30px; height: 30px; border-radius: 8px; vertical-align: middle; margin-left: 6px; }
