@@ -846,7 +846,7 @@
       });
     });
     h += '<div class="card"><h3>المهارات التي يحتاج إلى تطويرها <span class="badge red">' + developing.length + '</span></h3>';
-    if (!developing.length) h += '<p class="muted">لا مهارات قيد العلاج حاليًا.</p>';
+    if (!developing.length) h += '<p class="muted">يواصل ابنك التقدم في خطته.</p>';
     else {
       h += '<div class="rows">';
       developing.forEach(function (d) {
@@ -1352,7 +1352,7 @@
       '<div class="slogan">خطوة — رحلة التقدم والتميز</div>' +
       '<h1>متابعة الطالب: ' + esc(p.studentName) + '</h1>' +
       '<div class="slogan">ولي الأمر: ' + esc(p.parentName) + '</div>' +
-      '<div class="slogan" style="margin-top:6px">الإتقان العام: ' + p.overall + '%</div>' +
+      '<div class="slogan" style="margin-top:6px">ما أتقنه ابنك حتى الآن: ' + p.overall + '%</div>' +
       '</div>' +
       '<div class="card"><h2>خريطة رحلة ابنك</h2><div class="ladder">';
     (p.stages || []).forEach(function (st, g) {
@@ -1360,7 +1360,7 @@
       var current = g === p.currentStage;
       var cls = done ? 'step done' : (current ? 'step current' : 'step');
       h += '<div class="' + cls + '"><span class="n">' + (done ? '✓' : (g + 1)) + '</span><div><b>' + esc(st.name) + '</b>' +
-        ' <span class="badge">' + st.pct + '%</span>' +
+        (st.pct > 0 ? ' <span class="badge">' + st.pct + '%</span>' : (current ? '' : ' <span class="badge">محطة قادمة</span>')) +
         (current ? ' <span class="badge gold">يعمل عليها الآن</span>' : '') +
         '</div></div>';
     });
@@ -1369,10 +1369,10 @@
     if (wins.length) {
       wins.forEach(function (w) { h += '<div class="win">🏆 ' + esc(w.note) + ' <span class="muted">(' + esc(w.date) + ')</span></div>'; });
     } else {
-      h += '<p class="muted">لا إنجازات جديدة هذا الأسبوع، وابنك مستمر على خطته.</p>';
+      h += '<p class="muted">ابنك مستمر في رحلته بخطوات ثابتة، وإنجازه القادم قريب بإذن الله.</p>';
     }
     h += '</div>' +
-      '<div class="card"><h2>يعمل ابنك الآن على</h2>' +
+      '<div class="card"><h2>يعمل ابنك حاليًا على تطوير</h2>' +
       '<p><b>' + esc(p.nextSkillName || '') + '</b></p><p class="muted">من مرحلة «' + esc(p.currentStageName || '') + '» — شجعه وعاونه في البيت.</p></div>' +
       '<div class="card"><h2>كلمة لك</h2><p>' + ENCOURAGE[Math.floor(Math.random() * ENCOURAGE.length)] + '</p></div>' +
       '<p class="muted" style="text-align:center">آخر تحديث من المعلم: ' + esc(String(p.updated || '').slice(0, 16).replace('T', ' ')) + '</p>';
@@ -1898,22 +1898,22 @@
       '</div></div>';
 
     /* ٢) المستوى الأولي + ٦) مستوى التحسن */
-    h += '<div class="card"><h3>المستوى الأولي ومستوى التحسن</h3><div class="rows">';
+    h += '<div class="card"><h3>نقطة البداية والتقدم</h3><div class="rows">';
     if (s.baseline) {
-      h += '<div class="rowline"><span>المستوى الأولي (' + esc(s.baseline.date) + ')</span><b>' + esc(s.baseline.stageName) + '</b></div>';
+      h += '<div class="rowline"><span>نقطة البداية (' + esc(s.baseline.date) + ')</span><b>' + esc(s.baseline.stageName) + '</b></div>';
     } else {
-      h += '<div class="rowline"><span>المستوى الأولي</span><b>لم يُجرَ الاختبار التشخيصي بعد</b></div>';
+      h += '<div class="rowline"><span>نقطة البداية</span><b>تبدأ الرحلة باختبار البداية</b></div>';
     }
     h += '<div class="rowline"><span>المرحلة الحالية</span><b>' + esc(STAGES[g0].name) + '</b></div>' +
-      '<div class="rowline"><span>نسبة الإتقان العامة</span><b>' + overallPct(s) + '%</b></div>' +
+      '<div class="rowline"><span>ما أتقنه حتى الآن</span><b>' + overallPct(s) + '%</b></div>' +
       '<div class="rowline"><span>المهارات المتقنة</span><b>' + masteredList.length + ' من ' + STAGES.reduce(function (n2, st) { return n2 + st.skills.length; }, 0) + '</b></div>' +
-      (s.baseline ? '<div class="rowline"><span>مستوى التحسن</span><b>تقدم من «' + esc(s.baseline.stageName) + '» إلى «' + esc(STAGES[g0].name) + '» (' + masteredList.length + ' مهارة متقنة)</b></div>' : '') +
-      (trialsPct !== null ? '<div class="rowline"><span>دقة الإجابات عبر كل المحاولات</span><b>' + trialsPct + '% (' + trialsOk + ' من ' + trialsTotal + ')</b></div>' : '') +
+      (s.baseline ? '<div class="rowline"><span>مسار التقدم</span><b>انطلق من «' + esc(s.baseline.stageName) + '» إلى «' + esc(STAGES[g0].name) + '» (' + masteredList.length + ' مهارة متقنة)</b></div>' : '') +
+      '' +
       '</div></div>';
 
     /* ٣) المهارات المتقنة */
     h += '<div class="card"><h3>المهارات المتقنة <span class="badge green">' + masteredList.length + '</span></h3>';
-    if (!masteredList.length) h += '<p class="muted">لم يتقن مهارة بعد.</p>';
+    if (!masteredList.length) h += '<p class="muted">رحلة ابنك بدأت، وأولى الإتقانات قادمة بإذن الله.</p>';
     else {
       h += '<div class="rows">';
       masteredList.forEach(function (d) {
@@ -1926,13 +1926,13 @@
     h += '</div>';
 
     /* ٤) المهارات التي تحتاج علاجًا */
-    h += '<div class="card"><h3>المهارات التي تحتاج علاجًا <span class="badge red">' + developing.length + '</span></h3>';
+    h += '<div class="card"><h3>مهارات يعمل على تطويرها <span class="badge gold">' + developing.length + '</span></h3>';
     if (!developing.length) h += '<p class="muted">لا مهارات قيد العلاج حاليًا.</p>';
     else {
       h += '<div class="rows">';
       developing.forEach(function (d) {
         var p = skillPct(d.k);
-        h += '<div class="rowline"><span>' + esc(d.sk.name) + '<br><span class="muted">' + esc(d.st.name) + (p !== null ? ' — نسبة الإتقان الحالية: ' + p + '%' : '') + '</span></span>' + stateBadge(d.k.state) + '</div>';
+        h += '<div class="rowline"><span>' + esc(d.sk.name) + '<br><span class="muted">' + esc(d.st.name) + '</span></span><span class="badge gold">يعمل عليها</span></div>';
       });
       h += '</div>';
     }
@@ -1947,39 +1947,26 @@
       h += '<div class="rowline"><span>' + esc(k2) + '</span><b>' + kinds[k2] + '</b></div>';
     });
     h += '<div class="rowline"><span>آخر نشاط</span><b>' + esc(s.lastActive || '—') + '</b></div></div>';
-    h += '<h3 style="margin-top:10px">الأخطاء المتكررة <span class="badge red">' + errs.length + '</span></h3>';
-    if (!errs.length) h += '<p class="muted">لا أنماط خطأ متكررة.</p>';
-    else {
-      h += '<div class="rows">';
-      errs.forEach(function (e2) {
-        h += '<div class="rowline"><span>' + esc(e2.sk.name) + '<br><span class="muted">' + esc(STAGES[e2.g].name) + '</span></span><span class="badge red">خطأ ' + e2.failRate + '% عبر ' + e2.sessions + ' جلسات</span></div>';
-      });
-      h += '</div>';
-    }
     h += '</div>';
 
     /* ٧) التوصيات */
-    h += '<div class="card"><h3>التوصيات</h3><ol style="margin:4px 18px">';
-    h += '<li style="margin-bottom:8px">المهارة التالية الموصى بها: <b>' + esc(skillName(nx.g, nx.i)) + '</b> (' + esc(STAGES[nx.g].name) + ').</li>';
+    h += '<div class="card"><h3>الخطوات القادمة</h3><ol style="margin:4px 18px">';
+    h += '<li style="margin-bottom:8px">المهارة التالية في رحلته: <b>' + esc(skillName(nx.g, nx.i)) + '</b> (' + esc(STAGES[nx.g].name) + ').</li>';
     developing.slice(0, 4).forEach(function (d) {
-      h += '<li style="margin-bottom:8px">علاج «' + esc(d.sk.name) + '»: ' + esc(d.sk.exercises[0]) + '</li>';
+      h += '<li style="margin-bottom:8px">للتدرب على «' + esc(d.sk.name) + '»: ' + esc(d.sk.exercises[0]) + '</li>';
     });
-    errs.slice(0, 3).forEach(function (e2) {
-      h += '<li style="margin-bottom:8px">تركيز على تكرار الخطأ في «' + esc(e2.sk.name) + '» بجلسات قصيرة متتابعة.</li>';
-    });
-    if (!developing.length && !errs.length) h += '<li>واصل التقدم في خارطة المهارات؛ لا معوقات مسجلة.</li>';
+    if (!developing.length) h += '<li>واصل التقدم في خارطة المهارات، وشجّعه على كل خطوة.</li>';
     h += '</ol></div>';
 
     /* ٨) مقارنة النتائج عبر الزمن */
-    h += '<div class="card"><h3>مقارنة النتائج عبر الزمن</h3>';
-    if (!monthKeys.length) h += '<p class="muted">لا نتائج مسجلة بعد لمقارنتها زمنيًا.</p>';
+    h += '<div class="card"><h3>تقدمه عبر الزمن</h3>';
+    if (!monthKeys.length) h += '<p class="muted">ستظهر هنا إنجازاته مع مرور الأسابيع.</p>';
     else {
-      h += '<div class="rows"><div class="rowline" style="font-weight:700"><span>الشهر</span><span>اختبارات وجلسات · متوسط الدرجة · إتقانات الشهر (التراكمي)</span></div>';
+      h += '<div class="rows"><div class="rowline" style="font-weight:700"><span>الشهر</span><span>جلسات وأنشطة · إتقانات الشهر (التراكمي)</span></div>';
       monthKeys.forEach(function (mk) {
         var mm = months[mk];
         cum += mm.mastered;
-        h += '<div class="rowline"><span>' + esc(mk) + '</span><span>' + mm.tests + ' · ' +
-          (mm.scored ? Math.round(mm.scoreSum / mm.scored) + '%' : '—') + ' · ' + mm.mastered + ' (' + cum + ')</span></div>';
+        h += '<div class="rowline"><span>' + esc(mk) + '</span><span>' + mm.tests + ' · ' + mm.mastered + ' (' + cum + ')</span></div>';
       });
       h += '</div>';
     }
