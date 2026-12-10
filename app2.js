@@ -614,7 +614,7 @@
 
   function pageStudents(app) {
     var data = load();
-    var h = topbar('#/students') + '<div class="card"><h2>إدارة الطلاب</h2><div class="rows">';
+    var h = topbar('#/students') + flashHtml() + '<div class="card"><h2>إدارة الطلاب</h2><div class="rows">';
     allStudents(data).forEach(function (s) {
       h += '<div class="rowline"><span>' + esc(s.name) + '<br><span class="muted">' + esc(s._class.name) + '</span></span>' +
         '<span class="badge green">' + overallPct(s) + '%</span>' +
