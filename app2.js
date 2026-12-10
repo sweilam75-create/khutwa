@@ -160,7 +160,31 @@
     data.classes.forEach(function (c) { c.students.forEach(function (s) { Object.defineProperty(s, '_class', { value: c, enumerable: false, writable: true, configurable: true }); out.push(s); }); });
     return out;
   }
-  function normStudent(s) { if (!s.tests) s.tests = []; if (!s.notes) s.notes = []; return s; }
+  function normStudent(s) { if (!s.tests) s.tests = []; if (!s.notes) s.notes = []; if (!s.badges) s.badges = []; return s; }
+
+  /* نسبة إتقان مهارة من جلساتها: متوسط نسب المحاولات */
+  function skillPct(k) {
+    if (!k || !k.hits.length) return null;
+    var sum = 0;
+    k.hits.forEach(function (h) { sum += 100 * h.filter(Boolean).length / h.length; });
+    return Math.round(sum / k.hits.length);
+  }
+
+  /* الأخطاء المتكررة: مهارات بجلسات متعددة ومعدل خطأ مرتفع أو حالة مراجعة */
+  function errorPatterns(s) {
+    var out = [];
+    STAGES.forEach(function (st, g) {
+      st.skills.forEach(function (sk, i) {
+        var k = s.skills[sk.id];
+        if (!k || k.hits.length < 2) return;
+        var t = 0, f = 0;
+        k.hits.forEach(function (h) { h.forEach(function (x) { x ? t++ : f++; }); });
+        var failRate = Math.round(100 * f / (t + f));
+        if (failRate >= 30 || k.state === 3) out.push({ g: g, i: i, sk: sk, failRate: failRate, sessions: k.hits.length, state: k.state });
+      });
+    });
+    return out.sort(function (a, b) { return b.failRate - a.failRate; });
+  }
 
   function findStudent(data, id) {
     var f = null;
@@ -216,7 +240,7 @@
   }
 
   /* تسجيل جلسة تدريب على مهارة: results مصفوفة true/false */
-  function recordSession(data, s, g, i, results) {
+  function recordSession(data, s, g, i, results, kind) {
     var set = data.settings.mastery;
     var k = skillOf(s, g, i);
     k.hits.push(results);
@@ -233,7 +257,7 @@
     s.lastActive = today();
     var txt = score + '%';
     s.tests.push({
-      date: today(), kind: 'جلسة تدريب', skillId: STAGES[g].skills[i].id,
+      date: today(), kind: kind || 'جلسة تدريب', skillId: STAGES[g].skills[i].id,
       skill: skillName(g, i), stage: STAGES[g].name,
       score: score, passed: results.filter(Boolean).length, trials: results.length
     });
@@ -733,6 +757,16 @@
       '<a class="btn" href="#/program/' + s.id + '">البرنامج العلاجي الكامل</a>' +
       '<a class="btn ghost" href="#/student-edit/' + s.id + '">تعديل البيانات</a></div></div>';
 
+    /* أدوات الاختبارات والتقارير */
+    var rv = needsReview(s, data.settings).length;
+    h += '<div class="card"><h3>الاختبارات والتقارير</h3>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<a class="btn small green" href="#/test/' + s.id + '/' + nx.g + '/' + nx.i + '">اختبار قصير للمهارة الحالية</a>' +
+      '<a class="btn small" href="#/stage-test/' + s.id + '/' + g0 + '">اختبار المرحلة الحالية</a>' +
+      '<a class="btn small' + (rv ? ' gold' : '') + '" href="#/retention/' + s.id + '">اختبار الاحتفاظ الدوري' + (rv ? ' (' + rv + ')' : '') + '</a>' +
+      '<a class="btn small" href="#/report/' + s.id + '">تقرير الطالب (PDF)</a>' +
+      '</div></div>';
+
     /* المهارات التي يحتاج تطويرها */
     var developing = [], masteredList = [];
     STAGES.forEach(function (st, g) {
@@ -751,8 +785,25 @@
       h += '<div class="rows">';
       developing.forEach(function (d) {
         h += '<div class="rowline"><span>' + esc(d.sk.name) + '<br><span class="muted">' + esc(STAGES[d.g].name) +
-          (d.last !== null ? ' — آخر نتيجة: ' + d.last + '%' : '') + '</span></span>' + stateBadge(d.k.state) +
+          (d.last !== null ? ' — آخر نتيجة: ' + d.last + '%' : '') +
+          (function () { var p = skillPct(d.k); return p !== null ? ' — نسبة الإتقان: ' + p + '%' : ''; })() + '</span></span>' + stateBadge(d.k.state) +
+          '<a class="btn small ghost" href="#/test/' + s.id + '/' + d.g + '/' + d.i + '">اختبار</a>' +
           '<a class="btn small ghost" href="#/train/' + s.id + '/' + d.g + '/' + d.i + '">تدريب</a></div>';
+      });
+      h += '</div>';
+    }
+    h += '</div>';
+
+    /* الأخطاء المتكررة */
+    var errs = errorPatterns(s);
+    h += '<div class="card"><h3>الأخطاء المتكررة <span class="badge red">' + errs.length + '</span></h3>';
+    if (!errs.length) h += '<p class="muted">لا أنماط خطأ متكررة مسجلة (تظهر بعد جلستين أو أكثر على المهارة بمعدل خطأ 30% فأكثر أو تراجع في الاحتفاظ).</p>';
+    else {
+      h += '<p class="muted">مهارات تكرر فيها الخطأ عبر جلسات متعددة؛ رتّبت بمعدل الخطأ تنازليًا. ركّز علاجها في الجلسات القادمة.</p><div class="rows">';
+      errs.slice(0, 8).forEach(function (e2) {
+        h += '<div class="rowline"><span>' + esc(e2.sk.name) + '<br><span class="muted">' + esc(STAGES[e2.g].name) + ' — ' + e2.sessions + ' جلسات</span></span>' +
+          '<span class="badge red">خطأ ' + e2.failRate + '%</span>' +
+          '<a class="btn small ghost" href="#/train/' + s.id + '/' + e2.g + '/' + e2.i + '">تدريب</a></div>';
       });
       h += '</div>';
     }
@@ -765,7 +816,7 @@
       h += '<div class="rows">';
       masteredList.forEach(function (d) {
         h += '<div class="rowline"><span>' + esc(d.sk.name) + '<br><span class="muted">' + esc(STAGES[d.g].name) + '</span></span>' +
-          '<span class="badge green">أتقن ' + esc(d.k.mastered || '') + '</span></div>';
+          '<span>' + (function () { var p = skillPct(d.k); return p !== null ? '<span class="badge">' + p + '%</span> ' : ''; })() + '<span class="badge green">أتقن ' + esc(d.k.mastered || '') + '</span></span></div>';
       });
       h += '</div>';
     }
@@ -808,6 +859,7 @@
       h += '<details' + (g === g0 ? ' open' : '') + '><summary><b>' + (g + 1) + '. ' + esc(st.name) + '</b> ' +
         '<span class="badge">' + x.mastered + '/' + x.total + '</span>' +
         (x.mastered === x.total ? ' <a class="badge gold" href="#/certificate/' + s.id + '/' + g + '">شهادة إتمام</a>' : '') +
+        ' <a class="badge" href="#/stage-test/' + s.id + '/' + g + '">اختبار المرحلة</a>' +
         '</summary><div class="rows" style="margin-top:6px">';
         st.skills.forEach(function (sk, i) {
           var k = skillOf(s, g, i);
@@ -884,8 +936,9 @@
     });
   }
 
-  /* جلسة تدريب بقيادة المعلم: ٥ محاولات سريعة ✓/✗ */
-  function pageTrain(app, stId, g, i) {
+  /* جلسة تدريب أو اختبار قصير بقيادة المعلم: ٥ محاولات سريعة ✓/✗ */
+  function pageTrain(app, stId, g, i, mode) {
+    var isTest = mode === 'test';
     var data = load();
     var s = findStudent(data, stId);
     if (!s) { route(); return; }
@@ -896,9 +949,10 @@
 
     function render() {
       var h = topbar('') +
-        '<div class="card"><h2>جلسة تدريب: ' + esc(s.name) + '</h2>' +
+        '<div class="card"><h2>' + (isTest ? 'اختبار قصير' : 'جلسة تدريب') + ': ' + esc(s.name) + '</h2>' +
         '<p><b>' + esc(skillName(g, i)) + '</b> <span class="muted">(' + esc(STAGES[g].name) + ')</span> ' + stateBadge(k.state) + '</p>' +
-        '<p class="muted">درّب الطالب على المهارة، وسجّل نتيجة كل محاولة بلمسة. معيار الإتقان الحالي: ' + set.pct + '% في ' + set.consecutive + ' جلستين متتاليتين.</p>' +
+        (isTest ? '<p class="muted">اختبر الطالب في المهارة بدون تدريب، وسجّل نتيجة كل محاولة. تُحفظ النتيجة اختبارًا في ملف الطالب وتدخل في نسبة الإتقان والتقارير.</p>' :
+        '<p class="muted">درّب الطالب على المهارة، وسجّل نتيجة كل محاولة بلمسة. معيار الإتقان الحالي: ' + set.pct + '% في ' + set.consecutive + ' جلستين متتاليتين.</p>') +
         '<div class="diag-item" style="font-size:20px">' + esc(skillName(g, i)) + '</div>' +
         '<div class="trials">';
       for (var t = 0; t < set.trials; t++) {
@@ -910,7 +964,7 @@
           '</div>';
       }
       h += '</div>' +
-        '<button class="btn green block" id="saveSession"' + (results.filter(function (x) { return x !== undefined; }).length < set.trials ? ' disabled' : '') + '>حفظ الجلسة وتحديث الحالة</button>' +
+        '<button class="btn green block" id="saveSession"' + (results.filter(function (x) { return x !== undefined; }).length < set.trials ? ' disabled' : '') + '>' + (isTest ? 'حفظ نتيجة الاختبار' : 'حفظ الجلسة وتحديث الحالة') + '</button>' +
         '<a class="btn ghost block" href="#/student/' + s.id + '" style="margin-top:8px">عودة لملف الطالب</a></div>' + credit();
       app.innerHTML = h;
       app.querySelectorAll('.trial button').forEach(function (b) {
@@ -921,10 +975,10 @@
       });
       var sv = app.querySelector('#saveSession');
       if (sv) sv.onclick = function () {
-        var st = recordSession(data, s, g, i, results.slice(0, set.trials));
+        var st = recordSession(data, s, g, i, results.slice(0, set.trials), isTest ? 'اختبار قصير' : undefined);
         save(data);
         schedulePublish(data);
-        flashMsg = st === 2 ? 'أتقن المهارة وفق المعيار — أحسنتما معًا!' : (st === 3 ? 'سُجلت الجلسة؛ المهارة تحتاج مراجعة لاحقًا.' : 'سُجلت الجلسة؛ الطالب يتعلم المهارة.');
+        flashMsg = (isTest ? 'حُفظت نتيجة الاختبار القصير. ' : '') + (st === 2 ? 'أتقن المهارة وفق المعيار — أحسنتما معًا!' : (st === 3 ? 'سُجلت النتيجة؛ المهارة تحتاج مراجعة لاحقًا.' : 'سُجلت النتيجة؛ الطالب يتعلم المهارة.'));
         location.hash = '#/student/' + s.id;
       };
     }
@@ -1086,6 +1140,7 @@
           if (k.state === 0) { k.state = 2; k.mastered = today(); }
         }
       }
+      if (!s.baseline) s.baseline = { date: today(), stage: chosen, stageName: STAGES[chosen].name, pct: overallPct(s) };
       s.tests.push({ date: today(), kind: 'اختبار تشخيصي', skillId: '', skill: 'تشخيص متدرج شامل', stage: STAGES[chosen].name, score: null, passed: null, trials: null });
       s.log.push({ date: today(), type: 'تشخيص', note: 'تشخيص جديد: اعتمد المعلم بدء العمل من مرحلة «' + STAGES[chosen].name + '».' });
       s.lastActive = today();
@@ -1572,11 +1627,284 @@
     });
   }
 
+
+/* خطوة v2 — اختبارات المراحل والاحتفاظ الدوري */
+
+  /* اختبار نهاية مرحلة: عينة من مهاراتها بتحقق سريع للمعلم */
+  function pageStageTest(app, stId, g) {
+    var data = load();
+    var s = findStudent(data, stId);
+    if (!s) { route(); return; }
+    g = +g;
+    var st = STAGES[g];
+    var n = Math.min(5, st.skills.length);
+    var idxs = st.skills.map(function (x, i) { return i; });
+    for (var i = idxs.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = idxs[i]; idxs[i] = idxs[j]; idxs[j] = t; }
+    var picks = idxs.slice(0, n);
+    var marks = {};
+    function render() {
+      var h = topbar('') +
+        '<div class="card"><h2>اختبار نهاية مرحلة: ' + esc(st.name) + '</h2>' +
+        '<p class="muted">' + esc(s.name) + ' — اختبر الطالب في ' + n + ' مهارات من هذه المرحلة وسجّل نجاح كل منها. يُحتسب معدل المرحلة من النتيجة الكلية.</p><div class="rows">';
+      picks.forEach(function (i2) {
+        var sk = st.skills[i2];
+        var mk = marks[i2];
+        h += '<div class="rowline"><span>' + esc(sk.name) + '</span>' +
+          (mk === undefined ? '<span><button class="btn small green" data-m="' + i2 + '|1">أجاد ✓</button> <button class="btn small" style="background:var(--red)" data-m="' + i2 + '|0">لم يُجِد ✗</button></span>'
+            : '<span class="badge ' + (mk ? 'green' : 'red') + '">' + (mk ? 'أجاد' : 'لم يُجِد') + '</span>') + '</div>';
+      });
+      var done = Object.keys(marks).length === n;
+      h += '</div>' + (done ? '<button class="btn block green" id="finBtn" style="margin-top:10px">حفظ نتيجة المرحلة</button>' : '') + '</div>' + credit();
+      app.innerHTML = h;
+      app.querySelectorAll('[data-m]').forEach(function (b) {
+        b.onclick = function () { var p = b.getAttribute('data-m').split('|'); marks[+p[0]] = p[1] === '1'; render(); };
+      });
+      var fb = app.querySelector('#finBtn');
+      if (fb) fb.onclick = function () {
+        var passed = picks.filter(function (x) { return marks[x]; }).length;
+        var score = Math.round(100 * passed / n);
+        picks.forEach(function (i2) {
+          var k = skillOf(s, g, i2);
+          k.hits.push([marks[i2]]);
+          if (marks[i2] && k.state !== 2) { k.state = 1; }
+          if (!marks[i2] && k.state === 2) { k.state = 3; }
+        });
+        s.tests.push({ date: today(), kind: 'اختبار مرحلة', skillId: '', skill: 'اختبار مرحلة «' + st.name + '»', stage: st.name, score: score, passed: passed, trials: n });
+        s.log.push({ date: today(), type: 'اختبار', note: 'اختبار مرحلة «' + st.name + '»: ' + score + '% (' + passed + ' من ' + n + ').' });
+        s.lastActive = today();
+        save(data);
+        schedulePublish(data);
+        var x = stageStats(s, g);
+        var h2 = topbar('') + '<div class="card"><h2>نتيجة اختبار المرحلة</h2>' +
+          '<div style="text-align:center;font-size:44px;font-weight:700;color:var(--blue-dark)">' + score + '%</div>' +
+          '<p style="text-align:center">' + esc(s.name) + ' — ' + esc(st.name) + ' (' + passed + ' من ' + n + ')</p>' +
+          (x.mastered === x.total ? '<p style="text-align:center"><a class="btn gold" href="#/certificate/' + s.id + '/' + g + '">🎓 إصدار شهادة إتمام المرحلة</a></p>' : '<p class="muted" style="text-align:center">تبقى مهارات في هذه المرحلة قبل الشهادة (' + x.mastered + '/' + x.total + ').</p>') +
+          '<a class="btn block" href="#/student/' + s.id + '" style="margin-top:8px">عودة لملف الطالب</a></div>' + credit();
+        app.innerHTML = h2;
+      };
+    }
+    render();
+  }
+
+  /* اختبار دوري للاحتفاظ: المهارات المتقنة المستحقة للمراجعة */
+  function pageRetention(app, stId) {
+    var data = load();
+    var s = findStudent(data, stId);
+    if (!s) { route(); return; }
+    var due = needsReview(s, data.settings).map(function (id) {
+      var r = skillById(id);
+      return r ? { id: id, r: r } : null;
+    }).filter(Boolean);
+    if (!due.length) {
+      app.innerHTML = topbar('') + '<div class="card"><h2>اختبار الاحتفاظ الدوري</h2>' +
+        '<p>لا مهارات مستحقة للمراجعة حاليًا لـ«' + esc(s.name) + '». المهارة تُستحق بعد ' + data.settings.mastery.reviewDays + ' يومًا من إتقانها أو عند تراجعها.</p>' +
+        '<a class="btn block" href="#/student/' + s.id + '">عودة لملف الطالب</a></div>' + credit();
+      return;
+    }
+    var marks = {};
+    function render() {
+      var h = topbar('') +
+        '<div class="card"><h2>اختبار الاحتفاظ الدوري: ' + esc(s.name) + '</h2>' +
+        '<p class="muted">أعد اختبار المهارات المتقنة سابقًا للتأكد من الاحتفاظ بها. الناجح يُجدَّد إتقانه، والمتعثر يعود لقائمة المراجعة.</p><div class="rows">';
+      due.forEach(function (d, x) {
+        var mk = marks[x];
+        h += '<div class="rowline"><span>' + esc(d.r.skill.name) + '<br><span class="muted">' + esc(d.r.stage.name) + '</span></span>' +
+          (mk === undefined ? '<span><button class="btn small green" data-m="' + x + '|1">محتفظ بها ✓</button> <button class="btn small" style="background:var(--red)" data-m="' + x + '|0">تراجع ✗</button></span>'
+            : '<span class="badge ' + (mk ? 'green' : 'red') + '">' + (mk ? 'محتفظ' : 'تراجع') + '</span>') + '</div>';
+      });
+      var done = Object.keys(marks).length === due.length;
+      h += '</div>' + (done ? '<button class="btn block green" id="finBtn" style="margin-top:10px">حفظ نتيجة الاحتفاظ</button>' : '') + '</div>' + credit();
+      app.innerHTML = h;
+      app.querySelectorAll('[data-m]').forEach(function (b) {
+        b.onclick = function () { var p = b.getAttribute('data-m').split('|'); marks[+p[0]] = p[1] === '1'; render(); };
+      });
+      var fb = app.querySelector('#finBtn');
+      if (fb) fb.onclick = function () {
+        var kept = 0;
+        due.forEach(function (d, x) {
+          var k = skillOf(s, d.r.g, d.r.i);
+          if (marks[x]) { k.state = 2; k.mastered = today(); kept++; }
+          else k.state = 3;
+        });
+        var score = Math.round(100 * kept / due.length);
+        s.tests.push({ date: today(), kind: 'اختبار احتفاظ', skillId: '', skill: 'اختبار احتفاظ دوري', stage: 'مراجعة ' + due.length + ' مهارة', score: score, passed: kept, trials: due.length });
+        s.log.push({ date: today(), type: 'اختبار', note: 'اختبار احتفاظ: محتفظ بـ' + kept + ' من ' + due.length + ' مهارة (' + score + '%).' });
+        s.lastActive = today();
+        save(data);
+        schedulePublish(data);
+        flashMsg = 'حُفظ اختبار الاحتفاظ: ' + score + '% محتفظ.';
+        location.hash = '#/student/' + s.id;
+      };
+    }
+    render();
+  }
+
+
+/* خطوة v2 — تقرير الطالب الشامل (قابل للطباعة/حفظ PDF) */
+
+  function pageStudentReport(app, stId) {
+    var data = load();
+    var s = findStudent(data, stId);
+    if (!s) { app.innerHTML = topbar('') + '<div class="card"><p>الطالب غير موجود.</p></div>'; return; }
+    var g0 = currentStage(s);
+    var nx = nextSkill(s);
+
+    /* تجميع البيانات */
+    var masteredList = [], developing = [];
+    var sessions = 0, trialsTotal = 0, trialsOk = 0;
+    STAGES.forEach(function (st, g) {
+      st.skills.forEach(function (sk, i) {
+        var k = s.skills[sk.id];
+        if (!k) return;
+        sessions += k.hits.length;
+        k.hits.forEach(function (hh) { hh.forEach(function (x) { trialsTotal++; if (x) trialsOk++; }); });
+        if (k.state === 2) masteredList.push({ sk: sk, st: st, k: k });
+        else if (k.state === 1 || k.state === 3) developing.push({ sk: sk, st: st, k: k, g: g, i: i });
+      });
+    });
+    var errs = errorPatterns(s);
+    var trialsPct = trialsTotal ? Math.round(100 * trialsOk / trialsTotal) : null;
+
+    /* مقارنة عبر الزمن: تجميع شهري من الاختبارات والإتقانات */
+    var months = {};
+    function monthKey(d) { return (d || '').slice(0, 7); }
+    s.tests.forEach(function (t) {
+      var mk = monthKey(t.date);
+      if (!mk) return;
+      if (!months[mk]) months[mk] = { tests: 0, scoreSum: 0, scored: 0, mastered: 0 };
+      months[mk].tests++;
+      if (t.score !== null && t.score !== undefined) { months[mk].scoreSum += t.score; months[mk].scored++; }
+    });
+    masteredList.forEach(function (d) {
+      var mk = monthKey(d.k.mastered);
+      if (!mk) return;
+      if (!months[mk]) months[mk] = { tests: 0, scoreSum: 0, scored: 0, mastered: 0 };
+      months[mk].mastered++;
+    });
+    var monthKeys = Object.keys(months).sort();
+    var cum = 0;
+
+    var h = topbar('') + flashHtml();
+    h += '<div class="card no-print"><h2>تقرير الطالب الشامل</h2>' +
+      '<p class="muted">تقرير جاهز للطباعة أو الحفظ ملف PDF من نافذة الطباعة (اختر «حفظ بتنسيق PDF» في وجهة الطابعة).</p>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<button class="btn green" id="printBtn">طباعة / حفظ PDF</button>' +
+      '<a class="btn ghost" href="#/student/' + s.id + '">عودة لملف الطالب</a></div></div>';
+
+    h += '<div class="printable">';
+
+    /* ١) بيانات الطالب */
+    h += '<div class="card"><h2 style="text-align:center">تقرير متابعة الطالب — تطبيق خطوة</h2>' +
+      '<p class="muted" style="text-align:center">«معًا نحو التميز» — تاريخ إصدار التقرير: ' + today() + '</p>' +
+      '<div class="rows">' +
+      '<div class="rowline"><span>اسم الطالب</span><b>' + esc(s.name) + '</b></div>' +
+      '<div class="rowline"><span>الفصل</span><b>' + esc(s._class.name) + '</b></div>' +
+      '<div class="rowline"><span>ولي الأمر</span><b>' + esc(s.parentName) + '</b></div>' +
+      (data.settings.teacher ? '<div class="rowline"><span>المعلم</span><b>' + esc(data.settings.teacher) + '</b></div>' : '') +
+      (data.settings.school ? '<div class="rowline"><span>المدرسة</span><b>' + esc(data.settings.school) + '</b></div>' : '') +
+      '</div></div>';
+
+    /* ٢) المستوى الأولي + ٦) مستوى التحسن */
+    h += '<div class="card"><h3>المستوى الأولي ومستوى التحسن</h3><div class="rows">';
+    if (s.baseline) {
+      h += '<div class="rowline"><span>المستوى الأولي (' + esc(s.baseline.date) + ')</span><b>' + esc(s.baseline.stageName) + '</b></div>';
+    } else {
+      h += '<div class="rowline"><span>المستوى الأولي</span><b>لم يُجرَ الاختبار التشخيصي بعد</b></div>';
+    }
+    h += '<div class="rowline"><span>المرحلة الحالية</span><b>' + esc(STAGES[g0].name) + '</b></div>' +
+      '<div class="rowline"><span>نسبة الإتقان العامة</span><b>' + overallPct(s) + '%</b></div>' +
+      '<div class="rowline"><span>المهارات المتقنة</span><b>' + masteredList.length + ' من ' + STAGES.reduce(function (n2, st) { return n2 + st.skills.length; }, 0) + '</b></div>' +
+      (s.baseline ? '<div class="rowline"><span>مستوى التحسن</span><b>تقدم من «' + esc(s.baseline.stageName) + '» إلى «' + esc(STAGES[g0].name) + '» (' + masteredList.length + ' مهارة متقنة)</b></div>' : '') +
+      (trialsPct !== null ? '<div class="rowline"><span>دقة الإجابات عبر كل المحاولات</span><b>' + trialsPct + '% (' + trialsOk + ' من ' + trialsTotal + ')</b></div>' : '') +
+      '</div></div>';
+
+    /* ٣) المهارات المتقنة */
+    h += '<div class="card"><h3>المهارات المتقنة <span class="badge green">' + masteredList.length + '</span></h3>';
+    if (!masteredList.length) h += '<p class="muted">لم يتقن مهارة بعد.</p>';
+    else {
+      h += '<div class="rows">';
+      masteredList.forEach(function (d) {
+        var p = skillPct(d.k);
+        h += '<div class="rowline"><span>' + esc(d.sk.name) + '<br><span class="muted">' + esc(d.st.name) + '</span></span>' +
+          '<span>' + (p !== null ? '<span class="badge">' + p + '%</span> ' : '') + '<span class="badge green">' + esc(d.k.mastered || '') + '</span></span></div>';
+      });
+      h += '</div>';
+    }
+    h += '</div>';
+
+    /* ٤) المهارات التي تحتاج علاجًا */
+    h += '<div class="card"><h3>المهارات التي تحتاج علاجًا <span class="badge red">' + developing.length + '</span></h3>';
+    if (!developing.length) h += '<p class="muted">لا مهارات قيد العلاج حاليًا.</p>';
+    else {
+      h += '<div class="rows">';
+      developing.forEach(function (d) {
+        var p = skillPct(d.k);
+        h += '<div class="rowline"><span>' + esc(d.sk.name) + '<br><span class="muted">' + esc(d.st.name) + (p !== null ? ' — نسبة الإتقان الحالية: ' + p + '%' : '') + '</span></span>' + stateBadge(d.k.state) + '</div>';
+      });
+      h += '</div>';
+    }
+    h += '</div>';
+
+    /* ٥) عدد التدريبات + الأخطاء المتكررة */
+    var kinds = {};
+    s.tests.forEach(function (t) { kinds[t.kind] = (kinds[t.kind] || 0) + 1; });
+    h += '<div class="card"><h3>النشاط والتدريبات</h3><div class="rows">' +
+      '<div class="rowline"><span>إجمالي جلسات التدريب على المهارات</span><b>' + sessions + '</b></div>';
+    Object.keys(kinds).forEach(function (k2) {
+      h += '<div class="rowline"><span>' + esc(k2) + '</span><b>' + kinds[k2] + '</b></div>';
+    });
+    h += '<div class="rowline"><span>آخر نشاط</span><b>' + esc(s.lastActive || '—') + '</b></div></div>';
+    h += '<h3 style="margin-top:10px">الأخطاء المتكررة <span class="badge red">' + errs.length + '</span></h3>';
+    if (!errs.length) h += '<p class="muted">لا أنماط خطأ متكررة.</p>';
+    else {
+      h += '<div class="rows">';
+      errs.forEach(function (e2) {
+        h += '<div class="rowline"><span>' + esc(e2.sk.name) + '<br><span class="muted">' + esc(STAGES[e2.g].name) + '</span></span><span class="badge red">خطأ ' + e2.failRate + '% عبر ' + e2.sessions + ' جلسات</span></div>';
+      });
+      h += '</div>';
+    }
+    h += '</div>';
+
+    /* ٧) التوصيات */
+    h += '<div class="card"><h3>التوصيات</h3><ol style="margin:4px 18px">';
+    h += '<li style="margin-bottom:8px">المهارة التالية الموصى بها: <b>' + esc(skillName(nx.g, nx.i)) + '</b> (' + esc(STAGES[nx.g].name) + ').</li>';
+    developing.slice(0, 4).forEach(function (d) {
+      h += '<li style="margin-bottom:8px">علاج «' + esc(d.sk.name) + '»: ' + esc(d.sk.exercises[0]) + '</li>';
+    });
+    errs.slice(0, 3).forEach(function (e2) {
+      h += '<li style="margin-bottom:8px">تركيز على تكرار الخطأ في «' + esc(e2.sk.name) + '» بجلسات قصيرة متتابعة.</li>';
+    });
+    if (!developing.length && !errs.length) h += '<li>واصل التقدم في خارطة المهارات؛ لا معوقات مسجلة.</li>';
+    h += '</ol></div>';
+
+    /* ٨) مقارنة النتائج عبر الزمن */
+    h += '<div class="card"><h3>مقارنة النتائج عبر الزمن</h3>';
+    if (!monthKeys.length) h += '<p class="muted">لا نتائج مسجلة بعد لمقارنتها زمنيًا.</p>';
+    else {
+      h += '<div class="rows"><div class="rowline" style="font-weight:700"><span>الشهر</span><span>اختبارات وجلسات · متوسط الدرجة · إتقانات الشهر (التراكمي)</span></div>';
+      monthKeys.forEach(function (mk) {
+        var mm = months[mk];
+        cum += mm.mastered;
+        h += '<div class="rowline"><span>' + esc(mk) + '</span><span>' + mm.tests + ' · ' +
+          (mm.scored ? Math.round(mm.scoreSum / mm.scored) + '%' : '—') + ' · ' + mm.mastered + ' (' + cum + ')</span></div>';
+      });
+      h += '</div>';
+    }
+    h += '</div>';
+
+    h += '<p class="muted" style="text-align:center;margin-top:8px">فكرة وتنفيذ الأستاذ سويلم أحمد — تطبيق خطوة</p>';
+    h += '</div>'; /* printable */
+
+    app.innerHTML = h + credit();
+    app.querySelector('#printBtn').onclick = function () { window.print(); };
+  }
+
   /* ---------- التوجيه ---------- */
   function route() {
     var app = document.getElementById('app');
     var h = location.hash || '#/';
     var m;
+    document.body.classList.toggle('report-mode', /^#\/report\//.test(h));
     if (h === '#/' || h === '#') pageHome(app);
     else if (h === '#/dashboard') pageDashboard(app);
     else if (h === '#/students') pageStudents(app);
@@ -1586,10 +1914,14 @@
     else if (h === '#/programs') pagePrograms(app);
     else if ((m = h.match(/^#\/program\/(.+)$/))) pageProgram(app, m[1]);
     else if (h === '#/exercises') pageExercises(app);
+    else if ((m = h.match(/^#\/stage-test\/(.+)\/(\d+)$/))) pageStageTest(app, m[1], m[2]);
+    else if ((m = h.match(/^#\/retention\/(.+)$/))) pageRetention(app, m[1]);
     else if (h === '#/play') { if (window.pagePlayHome) window.pagePlayHome(app); }
     else if ((m = h.match(/^#\/play\/([^/]+)$/))) { if (window.pagePlayMap) window.pagePlayMap(app, m[1]); }
     else if ((m = h.match(/^#\/play\/(.+)\/act\/(\d+)\/(\d+)$/))) { if (window.pagePlayAct) window.pagePlayAct(app, m[1], m[2], m[3]); }
     else if ((m = h.match(/^#\/train\/(.+)\/(\d+)\/(\d+)$/))) pageTrain(app, m[1], m[2], m[3]);
+    else if ((m = h.match(/^#\/test\/(.+)\/(\d+)\/(\d+)$/))) pageTrain(app, m[1], m[2], m[3], 'test');
+    else if ((m = h.match(/^#\/report\/(.+)$/))) pageStudentReport(app, m[1]);
     else if ((m = h.match(/^#\/certificate\/(.+)\/(\d+)$/))) pageCertificate(app, m[1], m[2]);
     else if (h === '#/diagnose') pageDiagnose(app);
     else if (h === '#/report') pageReport(app);

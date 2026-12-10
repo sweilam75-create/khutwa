@@ -164,9 +164,14 @@ ul.clean li { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 1
 ul.clean li:last-child { border-bottom: none; }
 
 @media print {
-  body * { visibility: hidden; }
-  .cert, .cert * { visibility: visible; }
-  .cert { position: absolute; inset: 0; }
+  body:not(.report-mode) * { visibility: hidden; }
+  body:not(.report-mode) .cert, body:not(.report-mode) .cert * { visibility: visible; }
+  body:not(.report-mode) .cert { position: absolute; inset: 0; }
+  body.report-mode .no-print, body.report-mode .topbar, body.report-mode .footer-credit, body.report-mode .flash { display: none !important; }
+  body.report-mode { background: #fff; }
+  body.report-mode .card { box-shadow: none; border: 1px solid #c9d3e0; break-inside: avoid; margin: 0 0 10px; }
+  body.report-mode .printable { padding: 0; }
+  .printable .btn { display: none; }
 }
 .flash {
   background: var(--green-soft); border: 1.5px solid var(--green);
