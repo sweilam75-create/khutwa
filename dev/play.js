@@ -277,7 +277,7 @@
           '<button class="p-opt p-clear" id="clearBtn">🗑️ من جديد</button>';
       } else if (R.type === 'find') {
         var words = R.text.split(' ');
-        h += '<div class="p-bigtext p-para">' + words.map(function (w) { return '<button class="p-word" data-w="' + esc(w) + '">' + esc(w) + '</button>'; }).join(' ') + '</div>';
+        h += '<div class="p-bigtext p-para">' + words.map(function (w) { var c = w.replace(/[.،؛!؟]+$/, ''); return '<button class="p-word" data-w="' + esc(c) + '">' + esc(w) + '</button>'; }).join(' ') + '</div>';
       } else {
         h += '<div class="p-opts ' + (R.cls || '') + '" id="optZone">' +
           R.opts.map(function (o, x) { return '<button class="p-opt" data-x="' + x + '">' + esc(o) + '</button>'; }).join('') + '</div>';
