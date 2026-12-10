@@ -830,7 +830,8 @@
       '<a class="btn small green" href="#/test/' + s.id + '/' + nx.g + '/' + nx.i + '">اختبار قصير للمهارة الحالية</a>' +
       '<a class="btn small" href="#/stage-test/' + s.id + '/' + g0 + '">اختبار المرحلة الحالية</a>' +
       '<a class="btn small' + (rv ? ' gold' : '') + '" href="#/retention/' + s.id + '">اختبار الاحتفاظ الدوري' + (rv ? ' (' + rv + ')' : '') + '</a>' +
-      '<a class="btn small" href="#/report/' + s.id + '">تقرير الطالب (PDF)</a>' +
+      '<a class="btn small" href="#/report/' + s.id + '">تقرير الطالب (PDF) — لولي الأمر</a>' +
+      '<a class="btn small ghost" href="#/report/' + s.id + '/teacher">تقرير تفصيلي للمعلم</a>' +
       '</div></div>';
 
     /* المهارات التي يحتاج تطويرها */
@@ -1835,6 +1836,163 @@
 
 /* خطوة v2 — تقرير الطالب الشامل (قابل للطباعة/حفظ PDF) */
 
+  function pageStudentReportTeacher(app, stId) {
+    var data = load();
+    var s = findStudent(data, stId);
+    if (!s) { app.innerHTML = topbar('') + '<div class="card"><p>الطالب غير موجود.</p></div>'; return; }
+    var g0 = currentStage(s);
+    var nx = nextSkill(s);
+
+    /* تجميع البيانات */
+    var masteredList = [], developing = [];
+    var sessions = 0, trialsTotal = 0, trialsOk = 0;
+    STAGES.forEach(function (st, g) {
+      st.skills.forEach(function (sk, i) {
+        var k = s.skills[sk.id];
+        if (!k) return;
+        sessions += k.hits.length;
+        k.hits.forEach(function (hh) { hh.forEach(function (x) { trialsTotal++; if (x) trialsOk++; }); });
+        if (k.state === 2) masteredList.push({ sk: sk, st: st, k: k });
+        else if (k.state === 1 || k.state === 3) developing.push({ sk: sk, st: st, k: k, g: g, i: i });
+      });
+    });
+    var errs = errorPatterns(s);
+    var trialsPct = trialsTotal ? Math.round(100 * trialsOk / trialsTotal) : null;
+
+    /* مقارنة عبر الزمن: تجميع شهري من الاختبارات والإتقانات */
+    var months = {};
+    function monthKey(d) { return (d || '').slice(0, 7); }
+    s.tests.forEach(function (t) {
+      var mk = monthKey(t.date);
+      if (!mk) return;
+      if (!months[mk]) months[mk] = { tests: 0, scoreSum: 0, scored: 0, mastered: 0 };
+      months[mk].tests++;
+      if (t.score !== null && t.score !== undefined) { months[mk].scoreSum += t.score; months[mk].scored++; }
+    });
+    masteredList.forEach(function (d) {
+      var mk = monthKey(d.k.mastered);
+      if (!mk) return;
+      if (!months[mk]) months[mk] = { tests: 0, scoreSum: 0, scored: 0, mastered: 0 };
+      months[mk].mastered++;
+    });
+    var monthKeys = Object.keys(months).sort();
+    var cum = 0;
+
+    var h = topbar('') + flashHtml();
+    h += '<div class="card no-print"><h2>تقرير تفصيلي للمعلم</h2>' +
+      '<p class="muted">تقرير جاهز للطباعة أو الحفظ ملف PDF من نافذة الطباعة (اختر «حفظ بتنسيق PDF» في وجهة الطابعة).</p>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<button class="btn green" id="printBtn">طباعة / حفظ PDF</button>' +
+      '<a class="btn ghost" href="#/student/' + s.id + '">عودة لملف الطالب</a></div></div>';
+
+    h += '<div class="printable">';
+
+    /* ١) بيانات الطالب */
+    h += '<div class="card"><h2 style="text-align:center">تقرير تفصيلي للمعلم — تطبيق خطوة (للاستخدام الداخلي، لا يُرسل لولي الأمر)</h2>' +
+      '<p class="muted" style="text-align:center">«معًا نحو التميز» — تاريخ إصدار التقرير: ' + today() + '</p>' +
+      '<div class="rows">' +
+      '<div class="rowline"><span>اسم الطالب</span><b>' + esc(s.name) + '</b></div>' +
+      '<div class="rowline"><span>الفصل</span><b>' + esc(s._class.name) + '</b></div>' +
+      '<div class="rowline"><span>ولي الأمر</span><b>' + esc(s.parentName) + '</b></div>' +
+      (data.settings.teacher ? '<div class="rowline"><span>المعلم</span><b>' + esc(data.settings.teacher) + '</b></div>' : '') +
+      (data.settings.school ? '<div class="rowline"><span>المدرسة</span><b>' + esc(data.settings.school) + '</b></div>' : '') +
+      '</div></div>';
+
+    /* ٢) المستوى الأولي + ٦) مستوى التحسن */
+    h += '<div class="card"><h3>المستوى الأولي ومستوى التحسن</h3><div class="rows">';
+    if (s.baseline) {
+      h += '<div class="rowline"><span>المستوى الأولي (' + esc(s.baseline.date) + ')</span><b>' + esc(s.baseline.stageName) + '</b></div>';
+    } else {
+      h += '<div class="rowline"><span>المستوى الأولي</span><b>لم يُجرَ الاختبار التشخيصي بعد</b></div>';
+    }
+    h += '<div class="rowline"><span>المرحلة الحالية</span><b>' + esc(STAGES[g0].name) + '</b></div>' +
+      '<div class="rowline"><span>نسبة الإتقان العامة</span><b>' + overallPct(s) + '%</b></div>' +
+      '<div class="rowline"><span>المهارات المتقنة</span><b>' + masteredList.length + ' من ' + STAGES.reduce(function (n2, st) { return n2 + st.skills.length; }, 0) + '</b></div>' +
+      (s.baseline ? '<div class="rowline"><span>مستوى التحسن</span><b>تقدم من «' + esc(s.baseline.stageName) + '» إلى «' + esc(STAGES[g0].name) + '» (' + masteredList.length + ' مهارة متقنة)</b></div>' : '') +
+      (trialsPct !== null ? '<div class="rowline"><span>دقة الإجابات عبر كل المحاولات</span><b>' + trialsPct + '% (' + trialsOk + ' من ' + trialsTotal + ')</b></div>' : '') +
+      '</div></div>';
+
+    /* ٣) المهارات المتقنة */
+    h += '<div class="card"><h3>المهارات المتقنة <span class="badge green">' + masteredList.length + '</span></h3>';
+    if (!masteredList.length) h += '<p class="muted">لم يتقن مهارة بعد.</p>';
+    else {
+      h += '<div class="rows">';
+      masteredList.forEach(function (d) {
+        var p = skillPct(d.k);
+        h += '<div class="rowline"><span>' + esc(d.sk.name) + '<br><span class="muted">' + esc(d.st.name) + '</span></span>' +
+          '<span>' + (p !== null ? '<span class="badge">' + p + '%</span> ' : '') + '<span class="badge green">' + esc(d.k.mastered || '') + '</span></span></div>';
+      });
+      h += '</div>';
+    }
+    h += '</div>';
+
+    /* ٤) المهارات التي تحتاج علاجًا */
+    h += '<div class="card"><h3>المهارات التي تحتاج علاجًا <span class="badge red">' + developing.length + '</span></h3>';
+    if (!developing.length) h += '<p class="muted">لا مهارات قيد العلاج حاليًا.</p>';
+    else {
+      h += '<div class="rows">';
+      developing.forEach(function (d) {
+        var p = skillPct(d.k);
+        h += '<div class="rowline"><span>' + esc(d.sk.name) + '<br><span class="muted">' + esc(d.st.name) + (p !== null ? ' — نسبة الإتقان الحالية: ' + p + '%' : '') + '</span></span>' + stateBadge(d.k.state) + '</div>';
+      });
+      h += '</div>';
+    }
+    h += '</div>';
+
+    /* ٥) عدد التدريبات + الأخطاء المتكررة */
+    var kinds = {};
+    s.tests.forEach(function (t) { kinds[t.kind] = (kinds[t.kind] || 0) + 1; });
+    h += '<div class="card"><h3>النشاط والتدريبات</h3><div class="rows">' +
+      '<div class="rowline"><span>إجمالي جلسات التدريب على المهارات</span><b>' + sessions + '</b></div>';
+    Object.keys(kinds).forEach(function (k2) {
+      h += '<div class="rowline"><span>' + esc(k2) + '</span><b>' + kinds[k2] + '</b></div>';
+    });
+    h += '<div class="rowline"><span>آخر نشاط</span><b>' + esc(s.lastActive || '—') + '</b></div></div>';
+    h += '<h3 style="margin-top:10px">الأخطاء المتكررة <span class="badge red">' + errs.length + '</span></h3>';
+    if (!errs.length) h += '<p class="muted">لا أنماط خطأ متكررة.</p>';
+    else {
+      h += '<div class="rows">';
+      errs.forEach(function (e2) {
+        h += '<div class="rowline"><span>' + esc(e2.sk.name) + '<br><span class="muted">' + esc(STAGES[e2.g].name) + '</span></span><span class="badge red">خطأ ' + e2.failRate + '% عبر ' + e2.sessions + ' جلسات</span></div>';
+      });
+      h += '</div>';
+    }
+    h += '</div>';
+
+    /* ٧) التوصيات */
+    h += '<div class="card"><h3>التوصيات</h3><ol style="margin:4px 18px">';
+    h += '<li style="margin-bottom:8px">المهارة التالية الموصى بها: <b>' + esc(skillName(nx.g, nx.i)) + '</b> (' + esc(STAGES[nx.g].name) + ').</li>';
+    developing.slice(0, 4).forEach(function (d) {
+      h += '<li style="margin-bottom:8px">علاج «' + esc(d.sk.name) + '»: ' + esc(d.sk.exercises[0]) + '</li>';
+    });
+    errs.slice(0, 3).forEach(function (e2) {
+      h += '<li style="margin-bottom:8px">تركيز على تكرار الخطأ في «' + esc(e2.sk.name) + '» بجلسات قصيرة متتابعة.</li>';
+    });
+    if (!developing.length && !errs.length) h += '<li>واصل التقدم في خارطة المهارات؛ لا معوقات مسجلة.</li>';
+    h += '</ol></div>';
+
+    /* ٨) مقارنة النتائج عبر الزمن */
+    h += '<div class="card"><h3>مقارنة النتائج عبر الزمن</h3>';
+    if (!monthKeys.length) h += '<p class="muted">لا نتائج مسجلة بعد لمقارنتها زمنيًا.</p>';
+    else {
+      h += '<div class="rows"><div class="rowline" style="font-weight:700"><span>الشهر</span><span>اختبارات وجلسات · متوسط الدرجة · إتقانات الشهر (التراكمي)</span></div>';
+      monthKeys.forEach(function (mk) {
+        var mm = months[mk];
+        cum += mm.mastered;
+        h += '<div class="rowline"><span>' + esc(mk) + '</span><span>' + mm.tests + ' · ' +
+          (mm.scored ? Math.round(mm.scoreSum / mm.scored) + '%' : '—') + ' · ' + mm.mastered + ' (' + cum + ')</span></div>';
+      });
+      h += '</div>';
+    }
+    h += '</div>';
+
+    h += '<p class="muted" style="text-align:center;margin-top:8px">فكرة وتنفيذ الأستاذ سويلم أحمد — تطبيق خطوة</p>';
+    h += '</div>'; /* printable */
+
+    app.innerHTML = h + credit();
+    app.querySelector('#printBtn').onclick = function () { window.print(); };
+  }
+
   function pageStudentReport(app, stId) {
     var data = load();
     var s = findStudent(data, stId);
@@ -2022,7 +2180,8 @@
     else if ((m = h.match(/^#\/play\/(.+)\/act\/(\d+)\/(\d+)$/))) { if (window.pagePlayAct) window.pagePlayAct(app, m[1], m[2], m[3]); }
     else if ((m = h.match(/^#\/train\/(.+)\/(\d+)\/(\d+)$/))) pageTrain(app, m[1], m[2], m[3]);
     else if ((m = h.match(/^#\/test\/(.+)\/(\d+)\/(\d+)$/))) pageTrain(app, m[1], m[2], m[3], 'test');
-    else if ((m = h.match(/^#\/report\/(.+)$/))) pageStudentReport(app, m[1]);
+    else if ((m = h.match(/^#\/report\/([^\/]+)\/teacher$/))) pageStudentReportTeacher(app, m[1]);
+    else if ((m = h.match(/^#\/report\/([^\/]+)$/))) pageStudentReport(app, m[1]);
     else if ((m = h.match(/^#\/certificate\/(.+)\/(\d+)$/))) pageCertificate(app, m[1], m[2]);
     else if (h === '#/diagnose') pageDiagnose(app);
     else if (h === '#/report') pageReport(app);
