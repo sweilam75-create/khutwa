@@ -2077,7 +2077,7 @@
       masteredList.forEach(function (d) {
         var p = skillPct(d.k);
         h += '<div class="rowline"><span>' + esc(d.sk.name) + '<br><span class="muted">' + esc(d.st.name) + '</span></span>' +
-          '<span>' + (p !== null ? '<span class="badge">' + p + '%</span> ' : '') + '<span class="badge green">' + esc(d.k.mastered || '') + '</span></span></div>';
+          '<span>' + '<span class="badge green">' + esc(d.k.mastered || '') + '</span></span></div>';
       });
       h += '</div>';
     }
