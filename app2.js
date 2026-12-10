@@ -456,7 +456,7 @@
   }
 
   function credit() {
-    return '<div class="footer-credit">فكرة وتنفيذ الأستاذ سويلم أحمد — نسخة تجريبية ببيانات وهمية</div>';
+    return '<div class="footer-credit">فكرة وتنفيذ الأستاذ سويلم أحمد — نسخة تجريبية ببيانات وهمية · <a href="#/about" style="color:inherit">حول التطبيق</a></div>';
   }
 
   function stateBadge(st) {
@@ -1912,6 +1912,25 @@
     app.querySelector('#printBtn').onclick = function () { window.print(); };
   }
 
+
+/* خطوة v2 — حول التطبيق وحقوق الملكية الفكرية */
+
+  function pageAbout(app) {
+    app.innerHTML = topbar('') +
+      '<div class="card" style="text-align:center">' +
+      '<img src="icons/icon-192.png" alt="شعار خطوة" style="width:84px;height:84px;border-radius:20px;margin:6px auto 10px;display:block">' +
+      '<h2 style="margin:0">خُطوة</h2>' +
+      '<p class="muted" style="margin:2px 0 10px">«معًا نحو التميز»</p>' +
+      '<p style="color:var(--gold);font-weight:700;margin:0">فكرة وإشراف تربوي: الأستاذ سويلم أحمد سويلم</p>' +
+      '</div>' +
+      '<div class="card"><h3>عن التطبيق</h3>' +
+      '<p>«خُطوة» تطبيق تربوي يعاون المعلم على متابعة طلابه في مهارات القراءة العربية خطوة بخطوة: خارطة مهارات متدرجة من الوعي الصوتي إلى الطلاقة والفهم، اختبار تشخيصي يحدد موضع البدء، جلسات تدريب واختبارات قصيرة ومرحلية ودورية، وتقارير دقيقة للمعلم وولي الأمر، في رحلة تحفيزية عنوانها التقدم والتميز.</p></div>' +
+      '<div class="card"><h3>حقوق الملكية الفكرية</h3>' +
+      '<p>فكرة وإشراف تربوي: الأستاذ سويلم أحمد سويلم.</p>' +
+      '<p class="muted">اسم التطبيق «خُطوة» وهويته البصرية ومحتواه التربوي وقاعدة مهاراته ملك لصاحب الفكرة، وتُستخدم بإذنه. أُنجز التطوير التقني لصالحه وفق وثيقته المعتمدة.</p></div>' +
+      credit();
+  }
+
   /* ---------- التوجيه ---------- */
   function route() {
     var app = document.getElementById('app');
@@ -1919,6 +1938,7 @@
     var m;
     document.body.classList.toggle('report-mode', /^#\/report\//.test(h));
     if (h === '#/' || h === '#') pageHome(app);
+    else if (h === '#/about') pageAbout(app);
     else if (h === '#/dashboard') pageDashboard(app);
     else if (h === '#/students') pageStudents(app);
     else if ((m = h.match(/^#\/student\/(.+)$/))) pageStudent(app, m[1]);
