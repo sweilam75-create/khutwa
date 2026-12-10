@@ -451,6 +451,7 @@
       '<div class="slogan">معًا نحو التميز</div>' +
       '<div class="sub">متابعة · علاج · تقدم — لطلاب اللغة العربية المتعثرين، خطوة خطوة من الحرف إلى الطلاقة</div>' +
       '<div class="stairs"><span></span><span></span><span></span><span></span><span></span><span></span></div>' +
+      '<a class="btn green block" href="#/play" style="font-size:20px;padding:14px">دخول الطالب 🌟</a>' +
       '<a class="btn block" href="#/dashboard">دخول المعلم</a>' +
       '<p class="muted" style="margin-top:14px">نسخة تجريبية للمراجعة — كل الأسماء والبيانات فيها وهمية</p>' +
       '</div>' + credit();
@@ -1585,6 +1586,9 @@
     else if (h === '#/programs') pagePrograms(app);
     else if ((m = h.match(/^#\/program\/(.+)$/))) pageProgram(app, m[1]);
     else if (h === '#/exercises') pageExercises(app);
+    else if (h === '#/play') { if (window.pagePlayHome) window.pagePlayHome(app); }
+    else if ((m = h.match(/^#\/play\/([^/]+)$/))) { if (window.pagePlayMap) window.pagePlayMap(app, m[1]); }
+    else if ((m = h.match(/^#\/play\/(.+)\/act\/(\d+)\/(\d+)$/))) { if (window.pagePlayAct) window.pagePlayAct(app, m[1], m[2], m[3]); }
     else if ((m = h.match(/^#\/train\/(.+)\/(\d+)\/(\d+)$/))) pageTrain(app, m[1], m[2], m[3]);
     else if ((m = h.match(/^#\/certificate\/(.+)\/(\d+)$/))) pageCertificate(app, m[1], m[2]);
     else if (h === '#/diagnose') pageDiagnose(app);
@@ -1597,6 +1601,15 @@
     else if ((m = h.match(/^#\/setup\/(.+)$/))) pageSetup(app, m[1]);
     else pageHome(app);
   }
+
+  /* واجهة برمجية لوضع الطالب (play.js) */
+  window.KHUTWA = {
+    load: load, save: save, findStudent: findStudent, allStudents: allStudents,
+    recordSession: recordSession, skillOf: skillOf, stageStats: stageStats,
+    overallPct: overallPct, currentStage: currentStage, nextSkill: nextSkill,
+    getStages: function () { return STAGES; }, esc: esc, today: today,
+    schedulePublish: schedulePublish, normStudent: normStudent
+  };
 
   window.addEventListener('hashchange', route);
   route();
