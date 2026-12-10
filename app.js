@@ -33,6 +33,8 @@
   ];
 
   var LS_KEY = 'khutwa_data_v1';
+  var flashMsg = null;
+  function flashHtml() { if (!flashMsg) return ''; var m = '<div class="flash">' + esc(flashMsg) + '</div>'; flashMsg = null; return m; }
 
   function token(n) {
     var c = 'abcdefghjkmnpqrstuvwxyz23456789', s = '';
@@ -84,7 +86,7 @@
 
   function allStudents(data) {
     var out = [];
-    data.classes.forEach(function (c) { c.students.forEach(function (s) { s._class = c; out.push(s); }); });
+    data.classes.forEach(function (c) { c.students.forEach(function (s) { Object.defineProperty(s, '_class', { value: c, enumerable: false, writable: true, configurable: true }); out.push(s); }); });
     return out;
   }
   function findStudent(data, id) {
@@ -235,7 +237,7 @@
     if (!s) { app.innerHTML = topbar('') + '<div class="card"><p>الطالب غير موجود.</p></div>'; return; }
 
     var first = s.log[0] ? s.log[0].date : today();
-    var h = topbar('') +
+    var h = topbar('') + flashHtml() +
       '<div class="card"><h2>' + esc(s.name) + '</h2>' +
       '<p class="muted">' + esc(s._class.name) + ' — ولي الأمر: ' + esc(s.parentName) + '</p>' +
       '<p style="margin:6px 0"><span class="badge gold">المستوى الحالي: ' + esc(LEVELS[s.level].name) + '</span></p>' +
@@ -298,7 +300,9 @@
         note: 'مهمة «' + bank[0] + '»: أتقن ' + parts.join(' و') + '.' + (full ? ' أتقن المهارات الثلاث معًا.' : '')
       });
       s.lastActive = today();
-      save(data); route();
+      save(data);
+      flashMsg = 'سُجلت المحاولة بنجاح: أتقن ' + parts.join(' و') + '.';
+      route();
     };
     var up = app.querySelector('#upBtn');
     if (up && canUp) up.onclick = function () {
@@ -389,6 +393,7 @@
       s.log.push({ date: today(), type: 'تشخيص', note: 'تشخيص جديد: اعتمد المعلم مستوى «' + LEVELS[chosen].name + '».' });
       s.lastActive = today();
       save(data);
+      flashMsg = 'تم اعتماد مستوى «' + LEVELS[chosen].name + '» بنجاح، وهذه نتيجة التشخيص محفوظة في ملف الطالب أدناه.';
       location.hash = '#/student/' + s.id;
     };
   }
