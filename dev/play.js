@@ -17,14 +17,37 @@
     pickVoice();
     speechSynthesis.onvoiceschanged = pickVoice;
   }
+  /* نطق المتصفح: سبب القطع المعروف في كروم/أندرويد/آيفون أن الكائن يُجمَع من الذاكرة قبل أن ينتهي،
+     وأن cancel() يتبعها speak() مباشرة فتُبتلع بداية الكلام، وأن النص الطويل يُقطع بعد ~15 ثانية.
+     العلاج: نحتفظ بمرجع للكائنات، نؤخر النطق قليلًا بعد الإلغاء، ونقسم النص إلى مقاطع قصيرة. */
+  var ttsRefs = [], ttsTimer = null, ttsKeep = null;
+  function ttsChunks(t) {
+    var parts = String(t).split(/(?<=[.!؟?،:؛])\s+|\s+—\s+/).filter(Boolean), out = [], cur = '';
+    parts.forEach(function (p) {
+      if ((cur + ' ' + p).length > 70 && cur) { out.push(cur); cur = p; } else cur = cur ? cur + ' ' + p : p;
+    });
+    if (cur) out.push(cur);
+    return out;
+  }
   function tts(t) {
     if (!('speechSynthesis' in window)) return;
+    clearTimeout(ttsTimer); clearInterval(ttsKeep);
     speechSynthesis.cancel();
-    var u = new SpeechSynthesisUtterance(t);
-    u.lang = 'ar-SA';
-    if (VOICE) u.voice = VOICE;
-    u.rate = 0.85;
-    speechSynthesis.speak(u);
+    ttsRefs = [];
+    ttsTimer = setTimeout(function () {
+      ttsChunks(t).forEach(function (c) {
+        var u = new SpeechSynthesisUtterance(c);
+        u.lang = 'ar-SA';
+        if (VOICE) u.voice = VOICE;
+        u.rate = 0.85;
+        ttsRefs.push(u);
+        speechSynthesis.speak(u);
+      });
+      ttsKeep = setInterval(function () {
+        if (!speechSynthesis.speaking && !speechSynthesis.pending) { clearInterval(ttsKeep); ttsRefs = []; }
+        else if (speechSynthesis.paused) speechSynthesis.resume();
+      }, 2000);
+    }, 120);
   }
   /* بنية التسجيلات: audio/manifest.json = { "files": { "<معرّف العبارة>": "<اسم الملف>" } }
      كل عبارة لها معرّف ثابت (انظر قائمة التسجيل). إن توفرت تسجيلات كل أجزاء العبارة تُشغَّل بالتتابع،
@@ -43,6 +66,7 @@
   function stopAudio() {
     playToken++;
     if (curAudio) { try { curAudio.pause(); } catch (e) {} curAudio = null; }
+    clearTimeout(ttsTimer); clearInterval(ttsKeep);
     if ('speechSynthesis' in window) speechSynthesis.cancel();
   }
   function speak(parts) {
@@ -132,7 +156,10 @@
     arrange_sentence: 'ركّب الجملة',
     express: 'عبّر بجملة مرتبة',
     find_word: 'اقرأ الفقرة، ثم اضغط كلمة',
-    spell: 'اختر الكتابة الصحيحة لكلمة'
+    spell: 'اختر الكتابة الصحيحة لكلمة',
+    diag_intro: 'سنبدأ باختبار صغير لنعرف من أين تبدأ رحلتك. أجب بتركيز، ولا تقلق!',
+    diag_next: 'شكرًا لك! لننتقل إلى السؤال التالي.',
+    diag_done: 'أحسنت! عرفنا من أين تبدأ رحلتك.'
   };
   var INTROS = [
     'سأسمّي حرفًا، واختره من البطاقات!',
@@ -180,13 +207,14 @@
   K.audioText = ID_BY_TEXT;
 
   /* ---------- أدوات ---------- */
+  var PASS_PCT = 60; /* حد النجاح لمنح النجوم والشارات؛ الإتقان له معيار المعلم (٩٠٪ مرتين) */
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function sample(a, n) { return shuffle(a).slice(0, n); }
   function starsOf(k) {
     if (!k || !k.hits.length) return 0;
     var best = 0;
     k.hits.forEach(function (h) { var p = Math.round(100 * h.filter(Boolean).length / h.length); if (p > best) best = p; });
-    return best >= 90 ? 3 : (best >= 60 ? 2 : 1);
+    return best >= 90 ? 3 : (best >= 75 ? 2 : (best >= 60 ? 1 : 0));
   }
   function starStr(n) { return n >= 3 ? '⭐⭐⭐' : (n === 2 ? '⭐⭐' : (n === 1 ? '⭐' : '☆')); }
 
@@ -195,7 +223,7 @@
     var has = {}; s.badges.forEach(function (b) { has[b.id] = 1; });
     var fresh = [];
     function give(id, name) { if (!has[id]) { s.badges.push({ id: id, name: name, date: K.today() }); has[id] = 1; fresh.push(name); } }
-    if (s.tests && s.tests.some(function (t) { return t.kind === 'جلسة تدريب'; })) give('first_session', 'انطلاقتي الأولى');
+    if (s.tests && s.tests.some(function (t) { return t.kind === 'جلسة تدريب' && t.score >= PASS_PCT; })) give('first_session', 'انطلاقتي الأولى');
     var mastered = Object.keys(s.skills).filter(function (k) { return s.skills[k].state === 2; });
     if (mastered.length) give('first_master', 'أول إتقان');
     if (mastered.length >= 10) give('ten_master', 'عشرة إتقانات');
@@ -229,6 +257,7 @@
     var data = K.load();
     var s = K.findStudent(data, stId);
     if (!s) { location.hash = '#/play'; return; }
+    if (!s.diag && !s.baseline && (!s.tests || !s.tests.length)) { location.hash = '#/play/' + s.id + '/diag'; return; }
     var STAGES = K.getStages();
     var cur = K.currentStage(s);
     var nx = K.nextSkill(s);
@@ -362,6 +391,152 @@
     return { title: 'اختر الكتابة الصحيحة', intro: INTROS[7], rounds: rounds };
   }
 
+  /* رسم جولة واحدة وربط الإجابة. ctx.neutral = بلا كشف للصواب (التشخيص).
+     cb(ok) تُستدعى بعد عرض التغذية الراجعة. */
+  function playRound(app, R, ctx, cb) {
+    var picked = [], answered = false;
+    var h = '<div class="p-top"><a href="' + ctx.back + '" class="p-home">' + ctx.icon + '</a><b>' + esc(ctx.title) + '</b>' +
+      '<span class="p-stars">' + esc(ctx.counter) + '</span></div><div class="p-wrap">';
+    h += '<div class="p-qcard">' +
+      '<button class="p-sound big" id="sayBtn">🔊 اسمع التعليمة</button>';
+    if (R.big) h += '<div class="p-bigtext">' + esc(R.big) + '</div>';
+    if (R.type === 'arrange') {
+      h += '<div class="p-build" id="buildZone"><span class="p-note">اضغط الأجزاء بالترتيب هنا ↓</span></div>' +
+        '<div class="p-opts" id="optZone">' +
+        R.parts.map(function (p, x) { return '<button class="p-opt p-part" data-x="' + x + '">' + esc(p) + '</button>'; }).join('') + '</div>' +
+        '<button class="p-opt p-clear" id="clearBtn">🗑️ من جديد</button>';
+    } else if (R.type === 'find') {
+      var words = R.text.split(' ');
+      h += '<div class="p-bigtext p-para">' + words.map(function (w) { var c = w.replace(/[.،؛!؟]+$/, ''); return '<button class="p-word" data-w="' + esc(c) + '">' + esc(w) + '</button>'; }).join(' ') + '</div>';
+    } else {
+      h += '<div class="p-opts ' + (R.cls || '') + '" id="optZone">' +
+        R.opts.map(function (o, x) { return '<button class="p-opt" data-x="' + x + '">' + esc(o) + '</button>'; }).join('') + '</div>';
+    }
+    h += '<div class="p-feedback" id="fb"></div></div></div>';
+    app.innerHTML = h;
+    app.querySelector('#sayBtn').onclick = function () { speak(R.say); };
+    speak(R.say);
+
+    function answer(ok, right, rightSay) {
+      if (answered) return;
+      answered = true;
+      var fb = app.querySelector('#fb');
+      if (ctx.neutral) {
+        fb.innerHTML = '<div class="p-fb ok">👍 ' + esc(PHRASES.diag_next) + '</div>';
+        setTimeout(function () { speak([PHRASES.diag_next]); }, R.type === 'arrange' ? 700 : 0);
+      } else {
+        var msg = ok ? PRAISE[Math.floor(Math.random() * PRAISE.length)] : RETRY[Math.floor(Math.random() * RETRY.length)];
+        fb.innerHTML = '<div class="p-fb ' + (ok ? 'ok' : 'no') + '">' + (ok ? '🌟 ' + msg : '💪 ' + msg + (right ? ' الصحيح: <b>' + esc(right) + '</b>' : '')) + '</div>';
+        var say = ok ? [msg] : (right ? [msg, PHRASES.right_is, rightSay || right] : [msg]);
+        setTimeout(function () { speak(say); }, R.type === 'arrange' ? 700 : 0);
+      }
+      setTimeout(function () { cb(!!ok, right, rightSay); }, ctx.neutral ? 1600 : (ok ? 1700 : 2600));
+    }
+
+    if (R.type === 'arrange') {
+      app.querySelectorAll('.p-part').forEach(function (b) {
+        b.onclick = function () {
+          if (b.disabled || answered) return;
+          b.disabled = true; b.classList.add('used');
+          picked.push(R.parts[+b.getAttribute('data-x')]);
+          speak(R.parts[+b.getAttribute('data-x')]);
+          var z = app.querySelector('#buildZone');
+          z.innerHTML = picked.map(function (p) { return '<span class="p-chip">' + esc(p) + '</span>'; }).join('');
+          if (picked.length === R.parts.length) {
+            var ok = picked.join(R.word.indexOf(' ') >= 0 ? ' ' : '') === R.word;
+            answer(ok, R.word, R.word);
+          }
+        };
+      });
+      app.querySelector('#clearBtn').onclick = function () { if (answered) return; playRound(app, R, ctx, cb); };
+    } else if (R.type === 'find') {
+      app.querySelectorAll('.p-word').forEach(function (b) {
+        b.onclick = function () {
+          if (answered) return;
+          var w = b.getAttribute('data-w');
+          if (w === R.target) b.classList.add('hit');
+          answer(w === R.target, R.target, R.target);
+        };
+      });
+    } else {
+      app.querySelectorAll('.p-opt').forEach(function (b) {
+        b.onclick = function () {
+          if (answered) return;
+          var x = +b.getAttribute('data-x');
+          app.querySelectorAll('.p-opt').forEach(function (o) { o.disabled = true; });
+          if (!ctx.neutral) {
+            if (x === R.ans) b.classList.add('hit'); else { b.classList.add('miss'); app.querySelectorAll('.p-opt')[R.ans].classList.add('hit'); }
+          } else b.classList.add('hit');
+          answer(x === R.ans, R.opts[R.ans], R.rightSay || R.opts[R.ans]);
+        };
+      });
+    }
+  }
+
+  /* ---------- الاختبار التشخيصي الآلي عند أول دخول ---------- */
+  var DIAG_PER_STAGE = 3, DIAG_PASS = 2;
+  window.pagePlayDiag = function (app, stId) {
+    var data = K.load();
+    var s = K.findStudent(data, stId);
+    if (!s) { location.hash = '#/play'; return; }
+    var STAGES = K.getStages();
+    var g = 0, q = 0, stageRounds = null, correct = 0, results = [], asked = 0;
+
+    function intro() {
+      app.innerHTML = '<div class="p-top"><a href="#/play" class="p-home">🏠</a><b>' + esc(s.name) + '</b><span></span></div><div class="p-wrap">' +
+        '<div class="p-qcard p-result"><div class="p-bigstars">🧭</div>' +
+        '<div class="p-skillname" style="font-size:30px;color:#163a66">اختبار البداية</div>' +
+        '<p class="p-note" style="font-size:22px">' + esc(PHRASES.diag_intro) + '</p>' +
+        '<button class="p-bigbtn" id="startBtn">▶ هيا نبدأ</button></div></div>';
+      app.querySelector('#startBtn').onclick = nextQuestion;
+      speak([PHRASES.diag_intro]);
+    }
+    function nextQuestion() {
+      if (!stageRounds) {
+        stageRounds = buildActivity(g, STAGES[g].skills[0].name).rounds.slice(0, DIAG_PER_STAGE);
+        q = 0; correct = 0;
+      }
+      if (q >= stageRounds.length) {
+        var passed = correct >= Math.min(DIAG_PASS, stageRounds.length);
+        results.push({ g: g, name: STAGES[g].name, correct: correct, total: stageRounds.length, passed: passed });
+        if (!passed || g >= STAGES.length - 1) return finishDiag(passed ? g : g);
+        g++; stageRounds = null;
+        return nextQuestion();
+      }
+      var R = stageRounds[q];
+      asked++;
+      playRound(app, R, { back: '#/play', icon: '🏠', title: 'اختبار البداية', counter: '🧭 ' + (g + 1) + '/' + STAGES.length, neutral: true }, function (ok) {
+        if (ok) correct++;
+        q++;
+        nextQuestion();
+      });
+    }
+    function finishDiag(startStage) {
+      var tot = 0, cor = 0;
+      results.forEach(function (r) { tot += r.total; cor += r.correct; });
+      var pct = tot ? Math.round(100 * cor / tot) : 0;
+      K.applyStart(s, startStage);
+      s.diag = { date: K.today(), results: results, startStage: startStage, auto: true, reviewed: false, pct: pct, correct: cor, total: tot };
+      if (!s.baseline) s.baseline = { date: K.today(), stage: startStage, stageName: STAGES[startStage].name, pct: K.overallPct(s), auto: true };
+      s.tests.push({ date: K.today(), kind: 'اختبار تشخيصي', skillId: '', skill: 'تشخيص آلي عند أول دخول', stage: STAGES[startStage].name, score: pct, passed: cor, trials: tot });
+      s.log.push({ date: K.today(), type: 'تشخيص', note: 'اختبار تشخيصي آلي (' + cor + '/' + tot + '): تبدأ الخطة من مرحلة «' + STAGES[startStage].name + '» — بانتظار مراجعة المعلم.' });
+      s.lastActive = K.today();
+      K.save(data);
+      K.schedulePublish(data);
+      var skills = K.planSkills(s, 5);
+      var h = '<div class="p-top"><a href="#/play" class="p-home">🏠</a><b>رحلتك تبدأ!</b><span></span></div><div class="p-wrap">' +
+        '<div class="p-qcard p-result"><div class="p-bigstars">🌱</div>' +
+        '<div class="p-skillname" style="font-size:26px;color:#163a66">نقطة انطلاقك</div>' +
+        '<div class="p-mastered" style="color:#1d4e89">' + esc(STAGES[startStage].name) + '</div>' +
+        '<p class="p-note" style="font-size:20px">خطواتك الأولى:</p><ul class="clean" style="text-align:right;font-size:22px">' +
+        skills.map(function (x) { return '<li>' + (x.i + 1) + '. ' + esc(STAGES[x.g].skills[x.i].name) + '</li>'; }).join('') + '</ul>' +
+        '<a class="p-bigbtn" href="#/play/' + s.id + '" style="margin-top:12px">🗺️ ابدأ رحلتي</a></div></div>';
+      app.innerHTML = h;
+      speak([PHRASES.diag_done]);
+    }
+    intro();
+  };
+
   window.pagePlayAct = function (app, stId, g, i) {
     var data = K.load();
     var s = K.findStudent(data, stId);
@@ -374,84 +549,23 @@
 
     function render() {
       if (round >= act.rounds.length) return finish();
-      var R = act.rounds[round];
-      picked = [];
-      var h = '<div class="p-top"><a href="#/play/' + s.id + '" class="p-home">🗺️</a><b>' + esc(act.title) + '</b>' +
-        '<span class="p-stars">' + (round + 1) + '/' + act.rounds.length + '</span></div><div class="p-wrap">';
-      h += '<div class="p-qcard">' +
-        '<button class="p-sound big" id="sayBtn">🔊 اسمع التعليمة</button>';
-      if (R.big) h += '<div class="p-bigtext">' + esc(R.big) + '</div>';
-      if (R.type === 'arrange') {
-        h += '<div class="p-build" id="buildZone"><span class="p-note">اضغط الأجزاء بالترتيب هنا ↓</span></div>' +
-          '<div class="p-opts" id="optZone">' +
-          R.parts.map(function (p, x) { return '<button class="p-opt p-part" data-x="' + x + '">' + esc(p) + '</button>'; }).join('') + '</div>' +
-          '<button class="p-opt p-clear" id="clearBtn">🗑️ من جديد</button>';
-      } else if (R.type === 'find') {
-        var words = R.text.split(' ');
-        h += '<div class="p-bigtext p-para">' + words.map(function (w) { var c = w.replace(/[.،؛!؟]+$/, ''); return '<button class="p-word" data-w="' + esc(c) + '">' + esc(w) + '</button>'; }).join(' ') + '</div>';
-      } else {
-        h += '<div class="p-opts ' + (R.cls || '') + '" id="optZone">' +
-          R.opts.map(function (o, x) { return '<button class="p-opt" data-x="' + x + '">' + esc(o) + '</button>'; }).join('') + '</div>';
-      }
-      h += '<div class="p-feedback" id="fb"></div></div></div>';
-      app.innerHTML = h;
-      app.querySelector('#sayBtn').onclick = function () { speak(R.say); };
-      speak(R.say);
-
-      if (R.type === 'arrange') {
-        app.querySelectorAll('.p-part').forEach(function (b) {
-          b.onclick = function () {
-            if (b.disabled) return;
-            b.disabled = true; b.classList.add('used');
-            picked.push(R.parts[+b.getAttribute('data-x')]);
-            speak(R.parts[+b.getAttribute('data-x')]);
-            var z = app.querySelector('#buildZone');
-            z.innerHTML = picked.map(function (p) { return '<span class="p-chip">' + esc(p) + '</span>'; }).join('');
-            if (picked.length === R.parts.length) {
-              var ok = picked.join(R.word.indexOf(' ') >= 0 ? ' ' : '') === R.word;
-              answer(ok, R.word, R.word);
-            }
-          };
-        });
-        app.querySelector('#clearBtn').onclick = function () { render(); };
-      } else if (R.type === 'find') {
-        app.querySelectorAll('.p-word').forEach(function (b) {
-          b.onclick = function () {
-            var w = b.getAttribute('data-w');
-            answer(w === R.target, R.target, R.target);
-            if (w === R.target) b.classList.add('hit');
-          };
-        });
-      } else {
-        app.querySelectorAll('.p-opt').forEach(function (b) {
-          b.onclick = function () {
-            var x = +b.getAttribute('data-x');
-            app.querySelectorAll('.p-opt').forEach(function (o) { o.disabled = true; });
-            if (x === R.ans) b.classList.add('hit'); else { b.classList.add('miss'); app.querySelectorAll('.p-opt')[R.ans].classList.add('hit'); }
-            answer(x === R.ans, R.opts[R.ans], R.rightSay || R.opts[R.ans]);
-          };
-        });
-      }
-    }
-
-    function answer(ok, right, rightSay) {
-      results.push(!!ok);
-      var fb = app.querySelector('#fb');
-      var msg = ok ? PRAISE[Math.floor(Math.random() * PRAISE.length)] : RETRY[Math.floor(Math.random() * RETRY.length)];
-      fb.innerHTML = '<div class="p-fb ' + (ok ? 'ok' : 'no') + '">' + (ok ? '🌟 ' + msg : '💪 ' + msg + (right ? ' الصحيح: <b>' + esc(right) + '</b>' : '')) + '</div>';
-      speak(ok ? [msg] : (right ? [msg, PHRASES.right_is, rightSay || right] : [msg]));
-      setTimeout(function () { round++; render(); }, 1700);
+      playRound(app, act.rounds[round], { back: '#/play/' + s.id, icon: '🗺️', title: act.title, counter: (round + 1) + '/' + act.rounds.length }, function (ok) {
+        results.push(!!ok);
+        round++;
+        render();
+      });
     }
 
     function finish() {
       var score = Math.round(100 * results.filter(Boolean).length / results.length);
-      var earned = score >= 90 ? 3 : (score >= 60 ? 2 : (score > 0 ? 1 : 0));
+      var earned = score >= 90 ? 3 : (score >= 75 ? 2 : (score >= PASS_PCT ? 1 : 0));
       var st = K.recordSession(data, s, g, i, results);
       s.stars = (s.stars || 0) + earned;
-      var newBadges = awardBadges(data, s);
+      var newBadges = passed ? awardBadges(data, s) : [];
       K.save(data);
       K.schedulePublish(data);
       var msg = st === 2 ? PHRASES.ok_master : (earned >= 2 ? PHRASES.ok_good : PHRASES.ok_try);
+      var passed = score >= PASS_PCT;
       var h = '<div class="p-top"><a href="#/play/' + s.id + '" class="p-home">🗺️</a><b>النتيجة</b><span></span></div><div class="p-wrap">' +
         '<div class="p-qcard p-result">' +
         '<div class="p-bigstars">' + starStr(earned) + '</div>' +

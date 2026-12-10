@@ -84,6 +84,33 @@
   }
   applySkillMods();
 
+  /* خطة التشخيص الآلي: المراحل قبل مرحلة البدء تُعتبر متقنة وتُوسَم auto ليستطيع المعلم عكسها */
+  function clearAutoMarks(s) {
+    for (var key in s.skills) {
+      var k = s.skills[key];
+      if (k.auto) { k.state = 0; delete k.mastered; delete k.auto; }
+    }
+  }
+  function applyStart(s, chosen) {
+    clearAutoMarks(s);
+    for (var g = 0; g < chosen; g++) {
+      for (var i = 0; i < STAGES[g].skills.length; i++) {
+        var k = skillOf(s, g, i);
+        if (k.state === 0) { k.state = 2; k.mastered = today(); k.auto = true; }
+      }
+    }
+  }
+  function planSkills(s, n) {
+    var out = [];
+    for (var g = currentStage(s); g < STAGES.length && out.length < n; g++) {
+      for (var i = 0; i < STAGES[g].skills.length && out.length < n; i++) {
+        var k = s.skills[STAGES[g].skills[i].id];
+        if (!k || k.state !== 2) out.push({ g: g, i: i });
+      }
+    }
+    return out;
+  }
+
   function newStudent(name, cls) {
     return {
       id: 'st' + Date.now() + Math.floor(Math.random() * 100),
@@ -769,6 +796,27 @@
       '<a class="btn" href="#/program/' + s.id + '">البرنامج العلاجي الكامل</a>' +
       '<a class="btn ghost" href="#/student-edit/' + s.id + '">تعديل البيانات</a></div></div>';
 
+    /* الخطة التلقائية من التشخيص الآلي للطالب */
+    if (s.diag) {
+      var dg = s.diag;
+      h += '<div class="card"><h3>الخطة من الاختبار التشخيصي الآلي ' + (dg.reviewed ? '<span class="badge green">اعتمدها المعلم</span>' : '<span class="badge gold">بانتظار مراجعتك</span>') + '</h3>' +
+        '<p class="muted">أجراه الطالب بنفسه بتاريخ ' + esc(dg.date) + ' (' + dg.correct + '/' + dg.total + ' = ' + dg.pct + '%)؛ صحّحه التطبيق تلقائيًا، وبنى الخطة من نتيجته. القرار الأخير لك: عدّل مرحلة البدء أو اعتمد الخطة.</p>' +
+        '<div class="rows">' + dg.results.map(function (r) {
+          return '<div class="rowline"><span>' + (r.g + 1) + '. ' + esc(r.name) + '</span><span class="badge ' + (r.passed ? 'green' : 'red') + '">' + r.correct + '/' + r.total + (r.passed ? ' ✓' : '') + '</span></div>';
+        }).join('') + '</div>' +
+        '<p style="margin-top:10px"><b>المهارات الأولى في الخطة:</b></p><ol style="margin:4px 18px">' +
+        planSkills(s, 5).map(function (x) { return '<li>' + esc(skillName(x.g, x.i)) + ' <span class="muted">(' + esc(STAGES[x.g].name) + ')</span></li>'; }).join('') + '</ol>' +
+        '<div class="skill-checks"><select id="planStage" style="padding:10px;border-radius:8px;border:1px solid var(--line);font-family:inherit;font-size:15px">' +
+        STAGES.map(function (st, g) { return '<option value="' + g + '"' + (g === dg.startStage ? ' selected' : '') + '>' + (g + 1) + '. ' + esc(st.name) + '</option>'; }).join('') + '</select>' +
+        '<button class="btn small" id="planApply">تعديل مرحلة البدء</button></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        (dg.reviewed ? '' : '<button class="btn small green" id="planOk">اعتماد الخطة</button>') +
+        '<button class="btn small ghost" id="planRedo">إعادة التشخيص الآلي</button></div></div>';
+    } else {
+      h += '<div class="card"><h3>الاختبار التشخيصي الآلي</h3><p class="muted">لم يُجرِه الطالب بعد. يظهر له تلقائيًا عند أول دخول لرحلته، ثم تُبنى خطته من نتيجته.</p>' +
+        '<a class="btn small" href="#/play/' + s.id + '/diag">فتح الاختبار للطالب</a></div>';
+    }
+
     /* أدوات الاختبارات والتقارير */
     var rv = needsReview(s, data.settings).length;
     h += '<div class="card"><h3>الاختبارات والتقارير</h3>' +
@@ -914,6 +962,32 @@
     });
     app.innerHTML = h + '</ul></div>' + credit();
 
+    var pa = app.querySelector('#planApply');
+    if (pa) pa.onclick = function () {
+      var chosen = parseInt(app.querySelector('#planStage').value, 10);
+      applyStart(s, chosen);
+      s.diag.startStage = chosen; s.diag.edited = true; s.diag.reviewed = true;
+      if (s.baseline && s.baseline.auto) { s.baseline.stage = chosen; s.baseline.stageName = STAGES[chosen].name; s.baseline.pct = overallPct(s); }
+      s.log.push({ date: today(), type: 'تشخيص', note: 'عدّل المعلم مرحلة البدء إلى «' + STAGES[chosen].name + '» واعتمد الخطة.' });
+      save(data); schedulePublish(data);
+      flashMsg = 'عُدّلت مرحلة البدء إلى «' + STAGES[chosen].name + '» واعتُمدت الخطة.'; route();
+    };
+    var po = app.querySelector('#planOk');
+    if (po) po.onclick = function () {
+      s.diag.reviewed = true;
+      s.log.push({ date: today(), type: 'تشخيص', note: 'اعتمد المعلم الخطة المبنية من الاختبار التشخيصي الآلي.' });
+      save(data); schedulePublish(data);
+      flashMsg = 'اعتُمدت الخطة.'; route();
+    };
+    var pr = app.querySelector('#planRedo');
+    if (pr) pr.onclick = function () {
+      if (!confirm('إعادة التشخيص الآلي: تُلغى المهارات التي اعتُبرت متقنة تلقائيًا، ويُعاد اختبار الطالب عند دخوله. تأكيد؟')) return;
+      clearAutoMarks(s); delete s.diag;
+      if (s.baseline && s.baseline.auto) delete s.baseline;
+      s.log.push({ date: today(), type: 'تشخيص', note: 'طُلبت إعادة الاختبار التشخيصي الآلي.' });
+      save(data); schedulePublish(data);
+      flashMsg = 'سيُعاد اختبار الطالب عند دخوله لرحلته.'; route();
+    };
     app.querySelector('#copyBtn').onclick = function () {
       var done = function () { flashMsg = 'نُسخ الرابط؛ أرسله لولي الأمر بأي وسيلة.'; route(); };
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1951,6 +2025,7 @@
     else if ((m = h.match(/^#\/retention\/(.+)$/))) pageRetention(app, m[1]);
     else if (h === '#/play') { if (window.pagePlayHome) window.pagePlayHome(app); }
     else if ((m = h.match(/^#\/play\/([^/]+)$/))) { if (window.pagePlayMap) window.pagePlayMap(app, m[1]); }
+    else if ((m = h.match(/^#\/play\/([^/]+)\/diag$/))) { if (window.pagePlayDiag) window.pagePlayDiag(app, m[1]); }
     else if ((m = h.match(/^#\/play\/(.+)\/act\/(\d+)\/(\d+)$/))) { if (window.pagePlayAct) window.pagePlayAct(app, m[1], m[2], m[3]); }
     else if ((m = h.match(/^#\/train\/(.+)\/(\d+)\/(\d+)$/))) pageTrain(app, m[1], m[2], m[3]);
     else if ((m = h.match(/^#\/test\/(.+)\/(\d+)\/(\d+)$/))) pageTrain(app, m[1], m[2], m[3], 'test');
@@ -1973,7 +2048,7 @@
     recordSession: recordSession, skillOf: skillOf, stageStats: stageStats,
     overallPct: overallPct, currentStage: currentStage, nextSkill: nextSkill,
     getStages: function () { return STAGES; }, esc: esc, today: today,
-    schedulePublish: schedulePublish, normStudent: normStudent,
+    schedulePublish: schedulePublish, normStudent: normStudent, applyStart: applyStart, planSkills: planSkills,
     syncMsg: function () { return syncState.msg; }, publishAll: publishAll
   };
 
