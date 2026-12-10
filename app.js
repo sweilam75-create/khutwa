@@ -671,6 +671,7 @@
         headers: { 'Accept': 'application/vnd.github.raw' }
       }).then(function (r) {
         if (r.ok) return r.json();
+        if (r.status === 404) throw new Error('http 404');
         return fetch(RAW_BASE + path + '?t=' + Date.now()).then(function (r2) {
           if (!r2.ok) throw new Error('http ' + r2.status);
           return r2.json();
@@ -753,6 +754,7 @@
         headers: { 'Accept': 'application/vnd.github.raw' }
       }).then(function (r) {
         if (r.ok) return r.json();
+        if (r.status === 404) throw new Error('http 404');
         return fetch(RAW_BASE + path + '?t=' + Date.now()).then(function (r2) {
           if (!r2.ok) throw new Error('http ' + r2.status);
           return r2.json();
