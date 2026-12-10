@@ -485,7 +485,7 @@
       '<img class="brand-logo" src="icons/icon-192.png" alt="شعار خطوة">' +
       '<h1>خطوة</h1>' +
       '<div class="slogan">معًا نحو التميز</div>' +
-      '<div class="sub">متابعة · علاج · تقدم — لطلاب اللغة العربية المتعثرين، خطوة خطوة من الحرف إلى الطلاقة</div>' +
+      '<div class="sub">متابعة · علاج · تقدم — لكل طالب يخطو في القراءة العربية، خطوة خطوة من الحرف إلى الطلاقة</div>' +
       '<div class="stairs"><span></span><span></span><span></span><span></span><span></span><span></span></div>' +
       '<a class="btn green block" href="#/play" style="font-size:20px;padding:14px">دخول الطالب 🌟</a>' +
       '<a class="btn block" href="#/dashboard">دخول المعلم</a>' +
@@ -1717,7 +1717,7 @@
     function render() {
       var h = topbar('') +
         '<div class="card"><h2>اختبار الاحتفاظ الدوري: ' + esc(s.name) + '</h2>' +
-        '<p class="muted">أعد اختبار المهارات المتقنة سابقًا للتأكد من الاحتفاظ بها. الناجح يُجدَّد إتقانه، والمتعثر يعود لقائمة المراجعة.</p><div class="rows">';
+        '<p class="muted">أعد اختبار المهارات المتقنة سابقًا للتأكد من الاحتفاظ بها. من نجح يُجدَّد إتقانه، ومن يحتاج مزيدًا من التدريب يعود لقائمة المراجعة.</p><div class="rows">';
       due.forEach(function (d, x) {
         var mk = marks[x];
         h += '<div class="rowline"><span>' + esc(d.r.skill.name) + '<br><span class="muted">' + esc(d.r.stage.name) + '</span></span>' +

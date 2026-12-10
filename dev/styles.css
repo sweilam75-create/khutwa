@@ -179,3 +179,119 @@ ul.clean li:last-child { border-bottom: none; }
   padding: 12px 16px; margin-bottom: 14px; font-size: 14px;
 }
 .linkbox { word-break: break-all; font-size: 12px; background: #f6f8fb; padding: 8px 10px; border-radius: 8px; direction: ltr; text-align: left; border: 1px solid var(--line); }
+
+/* v2 */
+.badge.st-learning { background: var(--gold); color: #fff; }
+.badge.st-mastered { background: var(--green); color: #fff; }
+.badge.st-review { background: var(--red); color: #fff; }
+details { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin: 8px 0; }
+details summary { cursor: pointer; }
+.trials { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.trial { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.trial.ok { border-color: var(--green); background: #f0faf3; }
+.trial.no { border-color: var(--red); background: #fdf3f2; }
+
+.splash .brand-logo { width: 132px; height: 132px; border-radius: 30px; box-shadow: 0 8px 24px rgba(29,92,158,.35); margin-bottom: 10px; }
+.topbar .brand img { width: 30px; height: 30px; border-radius: 8px; vertical-align: middle; margin-left: 6px; }
+
+/* ===== وضع الطالب — رحلة التقدم والتميز ===== */
+.p-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; background: linear-gradient(135deg, #2a519d, #1d74a7 55%, #2fa8c9); color: #fff; font-size: 20px; position: sticky; top: 0; z-index: 5; }
+.p-top b { font-size: 19px; }
+.p-home { font-size: 26px; text-decoration: none; }
+.p-stars { background: rgba(255,255,255,.2); border-radius: 999px; padding: 4px 14px; font-size: 18px; font-weight: 700; }
+.p-wrap { max-width: 640px; margin: 0 auto; padding: 16px 14px 40px; }
+.p-note { color: #5a5d66; text-align: center; font-size: 15px; }
+.p-kid { display: flex; align-items: center; gap: 14px; background: #fff; border: 2px solid #e6e7ea; border-radius: 18px; padding: 14px 16px; margin-bottom: 10px; text-decoration: none; color: inherit; }
+.p-kid:active { transform: scale(.98); }
+.p-avatar { font-size: 40px; background: var(--gold-soft); border-radius: 50%; width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; }
+.p-kidname { font-size: 22px; font-weight: 700; flex: 1; }
+.p-kidmeta { font-size: 16px; color: #5a5d66; }
+.p-next { background: #fff; border: 2px solid #ffe9b8; border-radius: 20px; padding: 16px; text-align: center; margin-bottom: 16px; }
+.p-nextlabel { color: #8a6d1a; font-weight: 700; margin-bottom: 8px; }
+.p-bigbtn { display: block; background: linear-gradient(145deg, #e8a41c, #d18f0a); color: #fff; font-size: 22px; font-weight: 700; padding: 16px 22px; border-radius: 18px; border: none; text-decoration: none; text-align: center; cursor: pointer; font-family: inherit; box-shadow: 0 4px 0 #b87c08; }
+.p-bigbtn:active { transform: translateY(2px); box-shadow: none; }
+.p-nextbtn { background: linear-gradient(145deg, #2fa8c9, #1d74a7); box-shadow: 0 4px 0 #17547a; }
+.p-sound { background: var(--blue-soft); border: none; border-radius: 12px; padding: 10px 18px; font-size: 17px; font-family: inherit; margin-top: 10px; cursor: pointer; color: var(--blue-dark); font-weight: 700; }
+.p-sound.big { font-size: 20px; width: 100%; padding: 14px; margin: 0 0 12px; background: var(--gold-soft); color: #8a6d1a; }
+.p-map { margin-bottom: 16px; }
+.p-stage { background: #fff; border: 2px solid #e6e7ea; border-radius: 18px; margin-bottom: 10px; overflow: hidden; }
+.p-stage.cur { border-color: var(--gold); box-shadow: 0 0 0 3px #fbe7b5; }
+.p-stage.done { border-color: #bfe3cc; background: #f6fbf7; }
+.p-stage.locked { opacity: .65; }
+.p-stage summary { display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; list-style: none; }
+.p-stage summary::-webkit-details-marker { display: none; }
+.p-node { width: 44px; height: 44px; border-radius: 50%; background: var(--blue-soft); color: var(--blue-dark); font-size: 20px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.p-stage.cur .p-node { background: var(--gold); color: #fff; animation: pulse 1.6s infinite; }
+.p-stage.done .p-node { background: var(--green); color: #fff; }
+@keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(232,164,28,.5); } 50% { box-shadow: 0 0 0 10px rgba(232,164,28,0); } }
+.p-stagename { font-size: 18px; font-weight: 700; flex: 1; }
+.p-stageprog { font-size: 15px; color: #5a5d66; }
+.p-skills { padding: 4px 14px 14px; }
+.p-skill { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #f6f7f9; margin-bottom: 6px; text-decoration: none; color: inherit; font-size: 18px; }
+.p-skill:active { transform: scale(.98); }
+.p-starsmini { font-size: 14px; letter-spacing: 1px; }
+.p-badges { background: #fff; border: 2px solid #e6e7ea; border-radius: 18px; padding: 14px; margin-bottom: 14px; }
+.p-badges h3 { margin: 0 0 10px; font-size: 19px; }
+.p-badge { display: inline-block; background: var(--gold-soft); border: 1px solid #efd88f; border-radius: 999px; padding: 6px 14px; margin: 0 0 8px 6px; font-size: 15px; font-weight: 700; color: #8a6d1a; }
+.p-qcard { background: #fff; border: 2px solid #e6e7ea; border-radius: 22px; padding: 20px 16px; text-align: center; }
+.p-opts { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin: 14px 0; }
+.p-opt { font-family: inherit; font-size: 30px; font-weight: 700; min-width: 88px; padding: 18px 20px; border-radius: 18px; border: 3px solid var(--blue); background: #fff; color: var(--blue-dark); cursor: pointer; }
+.p-opt:active { transform: scale(.95); }
+.p-opts.p-words .p-opt { font-size: 22px; min-width: 130px; }
+.p-opt.used { opacity: .3; }
+.p-opt.hit { background: #e6f4ec; border-color: var(--green); color: var(--green); }
+.p-opt.miss { background: #fdecea; border-color: var(--red); color: var(--red); }
+.p-opt.p-clear { font-size: 17px; min-width: 0; padding: 10px 18px; border-color: var(--line); color: #5a5d66; }
+.p-part { background: var(--blue-soft); }
+.p-build { min-height: 64px; border: 3px dashed #c9d4e6; border-radius: 16px; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 10px; margin-bottom: 14px; background: #fbfcfe; }
+.p-chip { font-size: 26px; font-weight: 700; background: var(--gold-soft); border: 2px solid var(--gold); color: #8a6d1a; border-radius: 12px; padding: 8px 16px; }
+.p-bigtext { font-size: 26px; font-weight: 700; line-height: 2; margin: 8px 0 14px; color: var(--ink); }
+.p-para { text-align: right; line-height: 2.6; }
+.p-word { font-family: inherit; font-size: 24px; font-weight: 700; background: none; border: none; border-bottom: 3px dotted #b9c6da; color: var(--ink); cursor: pointer; padding: 2px 2px 0; }
+.p-word:active { background: var(--gold-soft); }
+.p-word.hit { background: #e6f4ec; border-color: var(--green); border-radius: 8px; }
+.p-fb { min-height: 60px; }
+.p-fb .ok { font-size: 24px; color: var(--green); font-weight: 700; animation: pop .4s; }
+.p-fb .no { font-size: 21px; color: var(--red); font-weight: 700; animation: pop .4s; }
+@keyframes pop { 0% { transform: scale(.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+.p-result .p-bigstars { font-size: 54px; letter-spacing: 6px; margin: 8px 0; }
+.p-scoreline { font-size: 40px; font-weight: 700; color: var(--blue-dark); }
+.p-skillname { font-size: 19px; color: #5a5d66; margin: 6px 0; }
+.p-mastered { font-size: 22px; font-weight: 700; color: var(--green); margin: 10px 0; }
+.p-newbadge { font-size: 19px; font-weight: 700; background: var(--gold-soft); border-radius: 12px; padding: 10px; margin-top: 8px; color: #8a6d1a; animation: pop .5s; }
+
+
+/* ===== تكبير خطوط الأنشطة لتلاميذ الابتدائي على الجوال ===== */
+.p-note { font-size: 18px; }
+.p-top b { font-size: 21px; }
+.p-kidname { font-size: 26px; }
+.p-kidmeta { font-size: 18px; }
+.p-bigbtn { font-size: 26px; padding: 20px 22px; }
+.p-nextlabel { font-size: 20px; }
+.p-sound { font-size: 20px; padding: 12px 20px; }
+.p-sound.big { font-size: 24px; padding: 16px; }
+.p-stagename { font-size: 21px; }
+.p-skill { font-size: 22px; padding: 14px 14px; }
+.p-skillname { font-size: 24px; color: #3d4048; }
+.p-qcard { padding: 20px 12px; }
+.p-opts { gap: 14px; }
+.p-opt { font-size: 40px; min-width: 100px; padding: 20px 22px; }
+.p-opts.p-letters { display: grid; grid-template-columns: repeat(2, 1fr); }
+.p-opts.p-letters .p-opt { font-size: 64px; line-height: 1.3; min-width: 0; padding: 14px 8px; }
+.p-opts.p-words { display: grid; grid-template-columns: 1fr; }
+.p-opts.p-words .p-opt { font-size: 38px; min-width: 0; padding: 18px 12px; }
+.p-opt.p-clear { font-size: 20px; padding: 12px 20px; }
+.p-build { min-height: 84px; }
+.p-chip { font-size: 38px; padding: 10px 18px; }
+.p-bigtext { font-size: 34px; line-height: 2; }
+.p-para { line-height: 2.6; }
+.p-word { font-size: 32px; padding: 4px 4px 0; }
+.p-fb .ok { font-size: 30px; }
+.p-fb .no { font-size: 26px; }
+.p-result .p-bigstars { font-size: 60px; }
+.p-scoreline { font-size: 48px; }
+.p-mastered { font-size: 26px; }
+.p-newbadge { font-size: 22px; }
+.p-badge { font-size: 18px; }
+.p-badges h3 { font-size: 22px; }
+.p-skillname.p-big { font-size: 28px; }
