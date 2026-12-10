@@ -641,11 +641,11 @@
       var earned = score >= 90 ? 3 : (score >= 75 ? 2 : (score >= PASS_PCT ? 1 : 0));
       var st = K.recordSession(data, s, g, i, results);
       s.stars = (s.stars || 0) + earned;
+      var passed = score >= PASS_PCT;
       var newBadges = passed ? awardBadges(data, s) : [];
       K.save(data);
       K.schedulePublish(data);
       var msg = st === 2 ? PHRASES.ok_master : (earned >= 2 ? PHRASES.ok_good : PHRASES.ok_try);
-      var passed = score >= PASS_PCT;
       var h = '<div class="p-top"><a href="#/play/' + s.id + '" class="p-home">🗺️</a><b>النتيجة</b><span></span></div><div class="p-wrap">' +
         '<div class="p-qcard p-result">' +
         '<div class="p-bigstars">' + starStr(earned) + '</div>' +
