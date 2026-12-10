@@ -321,6 +321,7 @@
   function ghApi(method, path, body) {
     return fetch('https://api.github.com' + path, {
       method: method,
+      cache: 'no-store',
       headers: {
         'Authorization': 'token ' + ghToken(),
         'Accept': 'application/vnd.github+json',
