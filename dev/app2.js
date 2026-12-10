@@ -520,7 +520,7 @@
       return (Date.now() - new Date(s.lastActive).getTime()) > 13 * 86400000;
     });
 
-    var h = topbar('#/dashboard') +
+    var h = topbar('#/dashboard') + flashHtml() +
       '<div class="notice">تنبيه: هذه نسخة تجريبية ببيانات وهمية للمراجعة فقط.</div>' +
       '<div class="card"><h3>المزامنة السحابية (روابط أولياء الأمور)</h3>' +
       '<div id="syncBadge"></div>' +
@@ -664,7 +664,7 @@
     var data = load();
     var s = findStudent(data, id);
     if (!s) { location.hash = '#/students'; return; }
-    app.innerHTML = topbar('#/students') +
+    app.innerHTML = topbar('#/students') + flashHtml() +
       '<div class="card"><h2>تعديل: ' + esc(s.name) + '</h2>' +
       '<label class="muted" style="display:block;margin:8px 0 2px">اسم الطالب</label>' +
       '<input id="e_name" value="' + esc(s.name) + '" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:inherit">' +
@@ -696,7 +696,7 @@
   /* إدارة الفصول: إضافة وإعادة تسمية وحذف */
   function pageClasses(app) {
     var data = load();
-    var h = topbar('#/classes') + '<div class="card"><h2>إدارة الفصول</h2><div class="rows">';
+    var h = topbar('#/classes') + flashHtml() + '<div class="card"><h2>إدارة الفصول</h2><div class="rows">';
     data.classes.forEach(function (c) {
       h += '<div class="rowline"><span>' + esc(c.name) + '<br><span class="muted">' + c.students.length + ' طالبًا</span></span>' +
         '<button class="btn small ghost" data-ren="' + c.id + '">إعادة تسمية</button>' +
@@ -998,7 +998,7 @@
   function pageSettings(app) {
     var data = load();
     var m = data.settings.mastery;
-    app.innerHTML = topbar('') +
+    app.innerHTML = topbar('') + flashHtml() +
       '<div class="card"><h2>بيانات المعلم والمدرسة</h2>' +
       '<p class="muted">تظهر في التقارير والشهادات.</p>' +
       '<label class="muted" style="display:block;margin:8px 0 2px">اسم المعلم</label>' +
@@ -1079,7 +1079,7 @@
   function pageDiagnose(app) {
     var data = load();
     var students = allStudents(data);
-    var h = topbar('#/diagnose') +
+    var h = topbar('#/diagnose') + flashHtml() +
       '<div class="card"><h2>اختبار تشخيصي جديد</h2>' +
       '<p class="muted">جلسة متدرجة على خارطة المراحل: تبدأ من أول مرحلة غير مكتملة، وتختبر مهارة محورية من كل مرحلة. يقترح التطبيق موضع البدء — والقرار لك.</p>' +
       '<div class="rows" style="margin-top:10px">';
@@ -1399,7 +1399,7 @@
     var r = skillById(id);
     if (!r) { location.hash = '#/skills'; return; }
     var sk = r.skill;
-    var h = topbar('#/skills') +
+    var h = topbar('#/skills') + flashHtml() +
       '<div class="card"><p class="muted"><a href="#/skills" style="color:var(--blue)">قاعدة المهارات</a> ← المرحلة ' + (r.g + 1) + ': ' + esc(r.stage.name) + '</p>' +
       '<h2>' + esc(sk.name) + ' <span class="badge">' + esc(sk.id) + '</span></h2>' +
       '<div class="rows">' +
