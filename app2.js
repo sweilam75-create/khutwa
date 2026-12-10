@@ -1,4 +1,4 @@
-/* خطوة v2 — نظام المهارات الاثنتي عشرة ونموذج الإتقان الرباعي
+/* خطوة v2 — قاعدة المهارات الكاملة (13 مرحلة / 164 مهارة بمعرفات ثابتة) ونموذج الإتقان الرباعي
    وفق وثيقة الرؤية المعتمدة — فكرة وتنفيذ الأستاذ سويلم أحمد
    يُحمَّل بعد skills.js (خارطة STAGES) */
 (function () {
@@ -31,6 +31,58 @@
   function defaultSettings() {
     return { mastery: { pct: 90, consecutive: 2, trials: 5, reviewDays: 14 } };
   }
+
+
+  /* ---------- هوية المهارات الثابتة + تعديلات المعلم ---------- */
+  var LS_SKILLS = 'khutwa_skillmods_v1';
+  var BASE_STAGES = JSON.parse(JSON.stringify(STAGES));
+  function skillMods() { try { return JSON.parse(localStorage.getItem(LS_SKILLS)) || {}; } catch (e) { return {}; } }
+  function saveSkillMods(m) { localStorage.setItem(LS_SKILLS, JSON.stringify(m)); }
+  /* يعيد بناء STAGES من القاعدة ثم يطبق تعديلات المعلم (تحرير/إضافة/ترتيب) */
+  function applySkillMods() {
+    STAGES = JSON.parse(JSON.stringify(BASE_STAGES));
+    var mods = skillMods();
+    var edits = mods.edits || {}, order = mods.order || {}, adds = mods.adds || {};
+    STAGES.forEach(function (st) {
+      st.skills.forEach(function (sk) {
+        var e = edits[sk.id];
+        if (e) Object.keys(e).forEach(function (f) { sk[f] = e[f]; });
+      });
+      (adds[st.id] || []).forEach(function (sk) { st.skills.push(sk); });
+      var ord = order[st.id];
+      if (ord) {
+        var byId = {};
+        st.skills.forEach(function (sk) { byId[sk.id] = sk; });
+        var out = [];
+        ord.forEach(function (id) { if (byId[id]) { out.push(byId[id]); delete byId[id]; } });
+        st.skills.forEach(function (sk) { if (byId[sk.id]) out.push(sk); });
+        st.skills = out;
+      }
+    });
+  }
+  function skillName(g, i) { return STAGES[g].skills[i].name; }
+  function skillById(id) {
+    for (var g = 0; g < STAGES.length; g++) for (var i = 0; i < STAGES[g].skills.length; i++)
+      if (STAGES[g].skills[i].id === id) return { skill: STAGES[g].skills[i], g: g, i: i, stage: STAGES[g] };
+    return null;
+  }
+  /* خارطة المراحل الاثنتي عشرة القديمة — لهجرة مفاتيح الإتقان "g:i" إلى المعرف الثابت بالاسم */
+  var OLD12 = [{"name": "مهارات الاستعداد والوعي الصوتي", "skills": ["التمييز بين الأصوات المختلفة", "التمييز بين الأصوات المتشابهة", "تحديد الصوت الأول في الكلمة", "تحديد الصوت الأخير في الكلمة", "تحديد الصوت الأوسط في الكلمة", "تقسيم الكلمة إلى مقاطع صوتية", "دمج الأصوات لتكوين كلمة", "حذف صوت من كلمة والتعرف على الناتج", "التمييز بين الكلمات المتشابهة صوتيًا", "إدراك العلاقة بين الصوت والحرف"]}, {"name": "التعرف على الحروف الهجائية", "skills": ["التعرف على الحروف الهجائية بصريًا", "تسمية الحروف عند رؤيتها", "التعرف على الحروف عند سماع أسمائها", "ربط كل حرف بصوته الصحيح", "التمييز بين الحروف المتشابهة شكلًا: ب، ت، ث", "التمييز بين ج، ح، خ", "التمييز بين د، ذ", "التمييز بين ر، ز", "التمييز بين س، ش", "التمييز بين ص، ض", "التمييز بين ط، ظ", "التمييز بين ع، غ", "التمييز بين ف، ق", "التمييز بين الحروف المتشابهة الأخرى", "ترتيب الحروف الهجائية", "تحديد الحرف الناقص في ترتيب الحروف"]}, {"name": "أشكال الحروف ومواضعها", "skills": ["التعرف على شكل الحرف منفردًا", "التعرف على شكل الحرف في أول الكلمة", "التعرف على شكل الحرف في وسط الكلمة", "التعرف على شكل الحرف في آخر الكلمة", "التمييز بين الأشكال المختلفة للحرف الواحد", "معرفة الحروف التي لا تتصل بما بعدها", "التمييز بين الحروف المتصلة والمنفصلة", "تحديد الحرف داخل كلمة مكتوبة"]}, {"name": "الحركات القصيرة", "skills": ["التعرف على الفتحة", "قراءة الحرف المفتوح", "التعرف على الضمة", "قراءة الحرف المضموم", "التعرف على الكسرة", "قراءة الحرف المكسور", "التمييز بين الحركات الثلاث", "قراءة مقاطع من حرفين بحركات مختلفة", "قراءة كلمات ثلاثية بالفتحة", "قراءة كلمات ثلاثية بالضمة", "قراءة كلمات ثلاثية بالكسرة", "قراءة كلمات متنوعة الحركات", "قراءة كلمات تحتوي على حركات متتابعة"]}, {"name": "السكون والشدة والتنوين والمدود", "skills": ["التعرف على السكون", "قراءة الحرف الساكن", "قراءة المقاطع التي تحتوي على السكون", "التعرف على الشدة", "قراءة الحرف المشدد", "التمييز بين الحرف المشدد وغير المشدد", "التعرف على تنوين الفتح", "قراءة الكلمات المنونة بالفتح", "التعرف على تنوين الضم", "قراءة الكلمات المنونة بالضم", "التعرف على تنوين الكسر", "قراءة الكلمات المنونة بالكسر", "التعرف على المد بالألف", "التعرف على المد بالواو", "التعرف على المد بالياء", "التمييز بين الحركة القصيرة والمد", "قراءة كلمات تحتوي على المدود الثلاثة", "قراءة كلمات تجمع السكون والشدة والمدود"]}, {"name": "مهارات خاصة في القراءة", "skills": ["قراءة اللام الشمسية", "قراءة اللام القمرية", "التمييز بين اللام الشمسية والقمرية", "قراءة التاء المفتوحة", "قراءة التاء المربوطة", "التمييز بين التاء المفتوحة والمربوطة", "قراءة الهاء في آخر الكلمة", "التمييز بين الهاء والتاء المربوطة", "قراءة الهمزة في أول الكلمة", "قراءة همزة القطع", "التعرف على همزة الوصل وقراءتها", "قراءة الألف اللينة", "قراءة كلمات تحتوي على حروف مختلفة الرسم والنطق", "قراءة الكلمات الشائعة والمتكررة", "قراءة الكلمات التي تحتوي على مقاطع متعددة"]}, {"name": "قراءة الكلمات", "skills": ["دمج المقاطع لتكوين كلمات", "قراءة كلمات من حرفين", "قراءة كلمات من ثلاثة أحرف", "قراءة كلمات من أربعة أحرف", "قراءة كلمات من خمسة أحرف فأكثر", "قراءة كلمات مألوفة", "قراءة كلمات غير مألوفة سبق تعلم أنماطها", "قراءة كلمات متشابهة في الشكل", "قراءة كلمات متشابهة في النطق", "قراءة الكلمات الطويلة", "قراءة الكلمات متعددة المقاطع", "قراءة الكلمات دون تهجئة حرفية متقطعة"]}, {"name": "قراءة الجمل", "skills": ["قراءة جملة من كلمتين", "قراءة جملة من ثلاث كلمات", "قراءة جملة من أربع إلى خمس كلمات", "قراءة جمل متنوعة التراكيب", "التمييز بين الجملة الاسمية والفعلية بصورة مبسطة", "فهم معنى الجملة", "ترتيب كلمات لتكوين جملة صحيحة", "إكمال الجملة بالكلمة المناسبة", "اختيار الصورة المناسبة للجملة", "قراءة الجملة دون حذف أو إضافة كلمات"]}, {"name": "قراءة الفقرات والطلاقة", "skills": ["قراءة فقرة قصيرة من جملتين", "قراءة فقرة من ثلاث إلى أربع جمل", "قراءة فقرة من خمسة أسطر", "قراءة فقرة من عشرة أسطر", "القراءة الصحيحة دون حذف كلمات", "القراءة الصحيحة دون إبدال الحروف", "القراءة الصحيحة دون تكرار غير ضروري", "مراعاة الحركات أثناء القراءة", "مراعاة علامات الترقيم", "الوقف المناسب عند نهاية الجمل", "القراءة بطلاقة مناسبة لمستوى الصف", "القراءة بصوت واضح", "التعبير الصوتي المناسب لمعنى النص", "المحافظة على تسلسل الأحداث والأفكار أثناء القراءة"]}, {"name": "الفهم القرائي", "skills": ["فهم معنى الكلمة من خلال السياق", "تحديد معنى كلمة", "اختيار مرادف كلمة", "اختيار مضاد كلمة", "تحديد الشخصيات الواردة في النص", "تحديد المكان", "تحديد الزمان", "تحديد الحدث الرئيسي", "تحديد الفكرة العامة", "تحديد الأفكار الفرعية", "استخراج معلومة صريحة من النص", "الإجابة عن أسئلة من النص مباشرة", "ترتيب الأحداث", "تحديد سبب الحدث", "تحديد نتيجة الحدث", "استنتاج معلومات غير مصرح بها مباشرة", "التنبؤ بما سيحدث", "تحديد الهدف من النص", "التمييز بين الحقيقة والرأي", "إبداء الرأي في موقف ورد في النص", "تلخيص النص بأسلوب الطالب", "اقتراح عنوان مناسب للنص", "استخلاص القيمة أو الدرس المستفاد"]}, {"name": "مهارات التعبير والإجابة", "skills": ["الإجابة عن سؤال بكلمة", "الإجابة بجملة مفيدة", "تكوين إجابة كاملة من النص", "التعبير عن فكرة النص شفهيًا", "إعادة سرد الأحداث", "وصف شخصية أو مكان", "تكوين جمل من كلمات معطاة", "التعبير عن الرأي مع ذكر السبب", "كتابة ملخص قصير", "كتابة فقرة قصيرة مترابطة"]}, {"name": "الإملاء والكتابة الداعمة", "skills": ["كتابة الحروف الهجائية", "كتابة الحروف بأشكالها المختلفة", "كتابة الحروف مع الحركات", "كتابة المقاطع الصوتية", "كتابة كلمات بسيطة", "كتابة كلمات تحتوي على المدود", "كتابة كلمات تحتوي على الشدة والسكون", "كتابة الكلمات المنونة", "كتابة التاء المفتوحة والمربوطة", "كتابة اللام الشمسية والقمرية", "كتابة الهمزات الأساسية", "إكمال الكلمات الناقصة", "كتابة جمل تملى عليه", "كتابة جمل من إنشائه", "كتابة فقرة قصيرة"]}];
+  function migrateSkillKeys(st) {
+    Object.keys(st.skills).forEach(function (key) {
+      var m = key.match(/^(\d+):(\d+)$/);
+      if (!m) return;
+      var g = +m[1], i = +m[2];
+      var name = OLD12[g] && OLD12[g].skills[i];
+      if (name) {
+        for (var g2 = 0; g2 < STAGES.length; g2++) for (var i2 = 0; i2 < STAGES[g2].skills.length; i2++) {
+          if (STAGES[g2].skills[i2].name === name) { st.skills[STAGES[g2].skills[i2].id] = st.skills[key]; name = null; break; }
+        }
+      }
+      delete st.skills[key];
+    });
+  }
+  applySkillMods();
 
   function newStudent(name, cls) {
     return {
@@ -80,11 +132,20 @@
   }
 
   function load() {
+    /* هجرة مفاتيح المهارات القديمة عند أول تحميل بعد الترقية */
     try {
       var raw = localStorage.getItem(LS_KEY);
-      if (raw) return JSON.parse(raw);
+      if (raw) {
+        var d0 = JSON.parse(raw);
+        if (!d0.skillsMigrated) {
+          allStudents(d0).forEach(function (st) { migrateSkillKeys(st); });
+          d0.skillsMigrated = true;
+          save(d0);
+        }
+        return d0;
+      }
       var old = localStorage.getItem('khutwa_data_v1');
-      if (old) { var m = migrateV1(JSON.parse(old)); save(m); return m; }
+      if (old) { var m = migrateV1(JSON.parse(old)); m.skillsMigrated = false; save(m); return load(); }
     } catch (e) { }
     var d = seedData();
     save(d);
@@ -103,8 +164,9 @@
     return f;
   }
   function skillOf(s, g, i) {
-    var k = s.skills[g + ':' + i];
-    if (!k) { k = { hits: [], state: 0 }; s.skills[g + ':' + i] = k; }
+    var id = STAGES[g].skills[i].id;
+    var k = s.skills[id];
+    if (!k) { k = { hits: [], state: 0 }; s.skills[id] = k; }
     return k;
   }
 
@@ -112,7 +174,7 @@
   function stageStats(s, g) {
     var t = STAGES[g].skills.length, m = 0, learning = 0;
     for (var i = 0; i < t; i++) {
-      var k = s.skills[g + ':' + i];
+      var k = s.skills[STAGES[g].skills[i].id];
       if (k && k.state === 2) m++;
       else if (k && (k.state === 1 || k.state === 3)) learning++;
     }
@@ -143,7 +205,7 @@
   function nextSkill(s) {
     var g = currentStage(s);
     for (var i = 0; i < STAGES[g].skills.length; i++) {
-      var k = s.skills[g + ':' + i];
+      var k = s.skills[STAGES[g].skills[i].id];
       if (!k || k.state !== 2) return { g: g, i: i };
     }
     return { g: g, i: 0 };
@@ -168,7 +230,7 @@
     var txt = score + '%';
     s.log.push({
       date: today(), type: allPass && !wasMastered ? 'إتقان' : 'تدريب',
-      note: (allPass && !wasMastered ? 'أتقن مهارة' : 'تدريب على مهارة') + ' «' + STAGES[g].skills[i] + '» (' + STAGES[g].name + ') — ' + txt + (k.state === 3 ? ' — تحتاج مراجعة.' : '.')
+      note: (allPass && !wasMastered ? 'أتقن مهارة' : 'تدريب على مهارة') + ' «' + skillName(g, i) + '» (' + STAGES[g].name + ') — ' + txt + (k.state === 3 ? ' — تحتاج مراجعة.' : '.')
     });
     return k.state;
   }
@@ -254,7 +316,7 @@
       stages: stages,
       currentStage: cur,
       currentStageName: STAGES[cur].name,
-      nextSkillName: STAGES[nx.g].skills[nx.i],
+      nextSkillName: skillName(nx.g, nx.i),
       log: s.log.slice(-6).reverse().map(function (e) { return { date: e.date, type: e.type, note: e.note }; }),
       updated: new Date().toISOString()
     };
@@ -339,7 +401,7 @@
   function topbar(active) {
     var links = [
       ['#/', 'الرئيسية'], ['#/dashboard', 'لوحة التحكم'], ['#/students', 'الطلاب'],
-      ['#/diagnose', 'تشخيص جديد'], ['#/report', 'التقارير']
+      ['#/skills', 'قاعدة المهارات'], ['#/diagnose', 'تشخيص جديد'], ['#/report', 'التقارير']
     ];
     var nav = '';
     links.forEach(function (l) {
@@ -394,7 +456,7 @@
     students.forEach(function (s) {
       for (var g = 0; g < STAGES.length; g++) {
         for (var i = 0; i < STAGES[g].skills.length; i++) {
-          var k = s.skills[g + ':' + i];
+          var k = s.skills[STAGES[g].skills[i].id];
           if (k && (k.state === 1 || k.state === 3)) {
             var key = g + ':' + i;
             weak[key] = (weak[key] || 0) + 1;
@@ -434,7 +496,7 @@
     if (weakList.length) {
       h += '<div class="card"><h2>المهارات الأكثر احتياجًا في الفصل</h2><div class="rows">';
       weakList.forEach(function (w) {
-        h += '<div class="rowline"><span>' + esc(STAGES[w.g].skills[w.i]) + ' <span class="muted">(' + esc(STAGES[w.g].name) + ')</span></span>' +
+        h += '<div class="rowline"><span>' + esc(skillName(w.g, w.i)) + ' <span class="muted">(' + esc(STAGES[w.g].name) + ')</span></span>' +
           '<span class="badge red">' + w.n + ' طالب</span></div>';
       });
       h += '</div></div>';
@@ -527,7 +589,7 @@
 
     /* المهارة التالية الموصى بها */
     h += '<div class="card"><h3>الخطوة التالية الموصى بها</h3>' +
-      '<p><b>' + esc(STAGES[nx.g].skills[nx.i]) + '</b> <span class="muted">(' + esc(STAGES[nx.g].name) + ')</span></p>' +
+      '<p><b>' + esc(skillName(nx.g, nx.i)) + '</b> <span class="muted">(' + esc(STAGES[nx.g].name) + ')</span></p>' +
       '<a class="btn green" href="#/train/' + s.id + '/' + nx.g + '/' + nx.i + '">بدء جلسة تدريب عليها</a></div>';
 
     /* ملف المهارات الفردي — كل مرحلة بمهاراتها وحالاتها */
@@ -541,7 +603,7 @@
         '</summary><div class="rows" style="margin-top:6px">';
         st.skills.forEach(function (sk, i) {
           var k = skillOf(s, g, i);
-          h += '<div class="rowline"><span>' + esc(sk) + '</span>' + stateBadge(k.state) +
+          h += '<div class="rowline"><span><a href="#/skill/' + sk.id + '" style="color:inherit;text-decoration:none;border-bottom:1px dotted var(--blue)">' + esc(sk.name) + '</a></span>' + stateBadge(k.state) +
             '<a class="btn small ghost" href="#/train/' + s.id + '/' + g + '/' + i + '">تدريب</a></div>';
         });
       h += '</div></details>';
@@ -600,9 +662,9 @@
     function render() {
       var h = topbar('') +
         '<div class="card"><h2>جلسة تدريب: ' + esc(s.name) + '</h2>' +
-        '<p><b>' + esc(STAGES[g].skills[i]) + '</b> <span class="muted">(' + esc(STAGES[g].name) + ')</span> ' + stateBadge(k.state) + '</p>' +
+        '<p><b>' + esc(skillName(g, i)) + '</b> <span class="muted">(' + esc(STAGES[g].name) + ')</span> ' + stateBadge(k.state) + '</p>' +
         '<p class="muted">درّب الطالب على المهارة، وسجّل نتيجة كل محاولة بلمسة. معيار الإتقان الحالي: ' + set.pct + '% في ' + set.consecutive + ' جلستين متتاليتين.</p>' +
-        '<div class="diag-item" style="font-size:20px">' + esc(STAGES[g].skills[i]) + '</div>' +
+        '<div class="diag-item" style="font-size:20px">' + esc(skillName(g, i)) + '</div>' +
         '<div class="trials">';
       for (var t = 0; t < set.trials; t++) {
         var r = results[t];
@@ -687,14 +749,14 @@
     var st = STAGES[g];
     var probe = 0;
     for (var i = 0; i < st.skills.length; i++) {
-      var k = s.skills[g + ':' + i];
+      var k = s.skills[STAGES[g].skills[i].id];
       if (!k || k.state !== 2) { probe = i; break; }
       probe = i;
     }
     app.innerHTML = topbar('') +
       '<div class="card"><h2>تشخيص: ' + esc(s.name) + '</h2>' +
       '<p class="muted">المرحلة ' + (g + 1) + ' من ' + STAGES.length + ' — «' + esc(st.name) + '». اختبر الطالب في هذه المهارة:</p>' +
-      '<div class="diag-item">' + esc(st.skills[probe]) + '</div>' +
+      '<div class="diag-item">' + esc(st.skills[probe].name) + '</div>' +
       '<div class="diag-actions">' +
       '<button class="btn green" id="okBtn">أتقنها</button>' +
       '<button class="btn" id="noBtn" style="background:var(--red)">يحتاج دعمًا فيها</button>' +
@@ -702,7 +764,7 @@
     app.querySelector('#okBtn').onclick = function () {
       var k = skillOf(s, g, probe);
       k.state = 2; k.mastered = today();
-      s.log.push({ date: today(), type: 'تشخيص', note: 'تشخيص: أتقن «' + st.skills[probe] + '» (' + st.name + ').' });
+      s.log.push({ date: today(), type: 'تشخيص', note: 'تشخيص: أتقن «' + st.skills[probe].name + '» (' + st.name + ').' });
       save(data);
       runDiagnosis(app, stId, g + 1);
     };
@@ -908,6 +970,190 @@
     });
   }
 
+
+/* خطوة v2 — قاعدة المهارات: استعراض وإدارة (إضافة/تعديل/ترتيب) من لوحة المعلم */
+
+  var FIELD_LABELS = [
+    ['name', 'اسم المهارة'], ['desc', 'وصف المهارة'], ['objective', 'الهدف التعليمي'],
+    ['level', 'المستوى المستهدف'], ['test', 'الاختبار الخاص بها'], ['mastery', 'معيار الإتقان']
+  ];
+
+  function pageSkills(app) {
+    applySkillMods();
+    var h = topbar('#/skills') +
+      '<div class="card"><h2>قاعدة بيانات المهارات</h2>' +
+      '<p class="muted">13 مرحلة · 164 مهارة أساسية + ما تضيفه. كل مهارة وحدة مستقلة بمعرف ثابت ووصف وهدف وتدريبات واختبار ومعيار إتقان ومهارات سابقة. تعديلاتك تُحفظ على هذا الجهاز وتسري على كل الطلاب.</p></div>';
+    STAGES.forEach(function (st, g) {
+      h += '<details class="card stagebox"' + (g === 0 ? ' open' : '') + '><summary><b>المرحلة ' + (g + 1) + ': ' + esc(st.name) + '</b> ' +
+        '<span class="badge">' + st.skills.length + ' مهارة</span> ' +
+        '<a class="btn small ghost" href="#/skill-new/' + st.id + '" style="margin-right:8px">+ إضافة مهارة</a></summary><div class="rows" style="margin-top:8px">';
+      st.skills.forEach(function (sk, i) {
+        h += '<div class="rowline"><span class="muted" style="min-width:34px">' + (i + 1) + '.</span>' +
+          '<span style="flex:1"><a href="#/skill/' + sk.id + '" style="color:inherit;text-decoration:none;border-bottom:1px dotted var(--blue)">' + esc(sk.name) + '</a>' +
+          (sk.id.charAt(0) === 'c' ? ' <span class="badge green">مضافة</span>' : '') + '</span>' +
+          '<button class="btn small ghost" data-mv="' + st.id + '|' + sk.id + '|-1"' + (i === 0 ? ' disabled' : '') + '>▲</button>' +
+          '<button class="btn small ghost" data-mv="' + st.id + '|' + sk.id + '|1"' + (i === st.skills.length - 1 ? ' disabled' : '') + '>▼</button></div>';
+      });
+      h += '</div></details>';
+    });
+    app.innerHTML = h + credit();
+    app.querySelectorAll('[data-mv]').forEach(function (b) {
+      b.onclick = function () {
+        var p = b.getAttribute('data-mv').split('|');
+        moveSkill(p[0], p[1], +p[2]);
+        pageSkills(app);
+      };
+    });
+  }
+
+  function moveSkill(stageId, skillId, delta) {
+    var mods = skillMods();
+    var st = null;
+    STAGES.forEach(function (x) { if (x.id === stageId) st = x; });
+    if (!st) return;
+    var ord = st.skills.map(function (sk) { return sk.id; });
+    var idx = ord.indexOf(skillId);
+    var j = idx + delta;
+    if (idx < 0 || j < 0 || j >= ord.length) return;
+    var t = ord[idx]; ord[idx] = ord[j]; ord[j] = t;
+    if (!mods.order) mods.order = {};
+    mods.order[stageId] = ord;
+    saveSkillMods(mods);
+    applySkillMods();
+  }
+
+  function prereqNames(sk) {
+    if (!sk.prereq || !sk.prereq.length) return 'لا شيء — مهارة انطلاق.';
+    return sk.prereq.map(function (id) {
+      var r = skillById(id);
+      return r ? '«' + r.skill.name + '» (' + r.stage.name + ')' : id;
+    }).join('، ');
+  }
+
+  function pageSkillDetail(app, id) {
+    applySkillMods();
+    var r = skillById(id);
+    if (!r) { location.hash = '#/skills'; return; }
+    var sk = r.skill;
+    var h = topbar('#/skills') +
+      '<div class="card"><p class="muted"><a href="#/skills" style="color:var(--blue)">قاعدة المهارات</a> ← المرحلة ' + (r.g + 1) + ': ' + esc(r.stage.name) + '</p>' +
+      '<h2>' + esc(sk.name) + ' <span class="badge">' + esc(sk.id) + '</span></h2>' +
+      '<div class="rows">' +
+      '<div class="rowline"><span><b>وصف المهارة</b></span></div><p style="margin:2px 0 8px">' + esc(sk.desc) + '</p>' +
+      '<div class="rowline"><span><b>الهدف التعليمي</b></span></div><p style="margin:2px 0 8px">' + esc(sk.objective) + '</p>' +
+      '<div class="rowline"><span><b>المستوى المستهدف</b><span class="badge green" style="margin-right:8px">' + esc(sk.level) + '</span></span></div>' +
+      '<div class="rowline"><span><b>التدريبات المرتبطة</b></span></div><ol style="margin:2px 18px 8px">' +
+      sk.exercises.map(function (e) { return '<li style="margin-bottom:4px">' + esc(e) + '</li>'; }).join('') + '</ol>' +
+      '<div class="rowline"><span><b>الاختبار الخاص بها</b></span></div><p style="margin:2px 0 8px">' + esc(sk.test) + '</p>' +
+      '<div class="rowline"><span><b>معيار الإتقان</b></span></div><p style="margin:2px 0 8px">' + esc(sk.mastery) + '</p>' +
+      '<div class="rowline"><span><b>المهارات السابقة اللازمة</b></span></div><p style="margin:2px 0 8px">' + esc(prereqNames(sk)) + '</p>' +
+      '</div>' +
+      '<button class="btn block" id="editBtn" style="margin-top:8px">تعديل المهارة</button></div>' +
+
+      '<div class="card" id="editCard" style="display:none"><h3>تعديل «' + esc(sk.name) + '»</h3>' +
+      FIELD_LABELS.map(function (f) {
+        return '<label class="muted" style="display:block;margin:8px 0 2px">' + f[1] + '</label>' +
+          '<textarea id="f_' + f[0] + '" rows="' + (f[0] === 'name' || f[0] === 'level' ? 1 : 2) + '" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-family:inherit">' + esc(sk[f[0]]) + '</textarea>';
+      }).join('') +
+      '<label class="muted" style="display:block;margin:8px 0 2px">التدريبات (كل تدريب في سطر)</label>' +
+      '<textarea id="f_exercises" rows="4" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-family:inherit">' + esc(sk.exercises.join('\n')) + '</textarea>' +
+      '<label class="muted" style="display:block;margin:8px 0 2px">المهارات السابقة اللازمة</label>' +
+      '<select id="f_prereq" multiple size="6" style="width:100%;padding:6px;border:1px solid var(--line);border-radius:8px;font-family:inherit">' +
+      STAGES.map(function (st) {
+        return '<optgroup label="' + esc(st.name) + '">' + st.skills.map(function (x) {
+          if (x.id === sk.id) return '';
+          var sel = (sk.prereq || []).indexOf(x.id) >= 0 ? ' selected' : '';
+          return '<option value="' + x.id + '"' + sel + '>' + esc(x.name) + '</option>';
+        }).join('') + '</optgroup>';
+      }).join('') + '</select>' +
+      '<button class="btn block green" id="saveBtn" style="margin-top:10px">حفظ التعديلات</button></div>' + credit();
+
+    app.innerHTML = h;
+    app.querySelector('#editBtn').onclick = function () {
+      var c = app.querySelector('#editCard');
+      c.style.display = c.style.display === 'none' ? '' : 'none';
+    };
+    app.querySelector('#saveBtn').onclick = function () {
+      var vals = {};
+      FIELD_LABELS.forEach(function (f) { vals[f[0]] = app.querySelector('#f_' + f[0]).value.trim(); });
+      vals.exercises = app.querySelector('#f_exercises').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+      vals.prereq = Array.prototype.slice.call(app.querySelector('#f_prereq').selectedOptions).map(function (o) { return o.value; });
+      if (!vals.name) { flashMsg = 'اسم المهارة مطلوب.'; pageSkillDetail(app, id); return; }
+      if (vals.prereq.indexOf(id) >= 0) vals.prereq.splice(vals.prereq.indexOf(id), 1);
+      var mods = skillMods();
+      if (id.charAt(0) === 'c') {
+        Object.keys(mods.adds || {}).forEach(function (sid) {
+          mods.adds[sid].forEach(function (x) { if (x.id === id) Object.keys(vals).forEach(function (f) { x[f] = vals[f]; }); });
+        });
+      } else {
+        if (!mods.edits) mods.edits = {};
+        mods.edits[id] = vals;
+      }
+      saveSkillMods(mods);
+      applySkillMods();
+      flashMsg = 'حُفظت تعديلات المهارة.';
+      pageSkillDetail(app, id);
+    };
+  }
+
+  function pageSkillNew(app, stageId) {
+    applySkillMods();
+    var st = null, g = 0;
+    STAGES.forEach(function (x, i) { if (x.id === stageId) { st = x; g = i; } });
+    if (!st) { location.hash = '#/skills'; return; }
+    var last = st.skills[st.skills.length - 1];
+    app.innerHTML = topbar('#/skills') +
+      '<div class="card"><p class="muted"><a href="#/skills" style="color:var(--blue)">قاعدة المهارات</a> ← إضافة مهارة جديدة</p>' +
+      '<h2>مهارة جديدة — المرحلة ' + (g + 1) + ': ' + esc(st.name) + '</h2>' +
+      '<label class="muted" style="display:block;margin:8px 0 2px">اسم المهارة *</label>' +
+      '<textarea id="n_name" rows="1" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-family:inherit"></textarea>' +
+      '<label class="muted" style="display:block;margin:8px 0 2px">وصف المهارة</label>' +
+      '<textarea id="n_desc" rows="2" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-family:inherit"></textarea>' +
+      '<label class="muted" style="display:block;margin:8px 0 2px">الهدف التعليمي</label>' +
+      '<textarea id="n_objective" rows="2" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-family:inherit"></textarea>' +
+      '<label class="muted" style="display:block;margin:8px 0 2px">المستوى المستهدف</label>' +
+      '<textarea id="n_level" rows="1" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-family:inherit">' + esc(last.level) + '</textarea>' +
+      '<label class="muted" style="display:block;margin:8px 0 2px">التدريبات (كل تدريب في سطر)</label>' +
+      '<textarea id="n_exercises" rows="3" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-family:inherit"></textarea>' +
+      '<label class="muted" style="display:block;margin:8px 0 2px">الاختبار الخاص بها</label>' +
+      '<textarea id="n_test" rows="2" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-family:inherit"></textarea>' +
+      '<label class="muted" style="display:block;margin:8px 0 2px">معيار الإتقان</label>' +
+      '<textarea id="n_mastery" rows="1" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-family:inherit">٩٠٪ فأكثر في جلستين متتاليتين، مع مراجعة لاحقة (يضبطها المعلم).</textarea>' +
+      '<label class="muted" style="display:block;margin:8px 0 2px">المهارات السابقة اللازمة</label>' +
+      '<select id="n_prereq" multiple size="6" style="width:100%;padding:6px;border:1px solid var(--line);border-radius:8px;font-family:inherit">' +
+      STAGES.map(function (st2) {
+        return '<optgroup label="' + esc(st2.name) + '">' + st2.skills.map(function (x) {
+          var sel = (st2.id === stageId && x.id === last.id) ? ' selected' : '';
+          return '<option value="' + x.id + '"' + sel + '>' + esc(x.name) + '</option>';
+        }).join('') + '</optgroup>';
+      }).join('') + '</select>' +
+      '<button class="btn block green" id="addSkillBtn" style="margin-top:10px">إضافة المهارة</button></div>' + credit();
+    app.querySelector('#addSkillBtn').onclick = function () {
+      var name = app.querySelector('#n_name').value.trim();
+      if (!name) { flashMsg = 'اكتب اسم المهارة أولًا.'; pageSkillNew(app, stageId); return; }
+      var sk = {
+        id: 'c' + Date.now(),
+        name: name,
+        desc: app.querySelector('#n_desc').value.trim() || name,
+        objective: app.querySelector('#n_objective').value.trim() || ('أن يتقن الطالب «' + name + '».'),
+        level: app.querySelector('#n_level').value.trim() || last.level,
+        exercises: app.querySelector('#n_exercises').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean),
+        test: app.querySelector('#n_test').value.trim() || ('مقياس قصير من ٥ مواقف على «' + name + '».'),
+        mastery: app.querySelector('#n_mastery').value.trim(),
+        prereq: Array.prototype.slice.call(app.querySelector('#n_prereq').selectedOptions).map(function (o) { return o.value; })
+      };
+      if (!sk.exercises.length) sk.exercises = ['تدريب متكرر على «' + name + '» بأمثلة متدرجة مع تغذية راجعة فورية.'];
+      var mods = skillMods();
+      if (!mods.adds) mods.adds = {};
+      if (!mods.adds[stageId]) mods.adds[stageId] = [];
+      mods.adds[stageId].push(sk);
+      saveSkillMods(mods);
+      applySkillMods();
+      flashMsg = 'أُضيفت المهارة «' + name + '» إلى ' + st.name + '.';
+      location.hash = '#/skill/' + sk.id;
+    };
+  }
+
   /* ---------- التوجيه ---------- */
   function route() {
     var app = document.getElementById('app');
@@ -921,6 +1167,9 @@
     else if ((m = h.match(/^#\/certificate\/(.+)\/(\d+)$/))) pageCertificate(app, m[1], m[2]);
     else if (h === '#/diagnose') pageDiagnose(app);
     else if (h === '#/report') pageReport(app);
+    else if (h === '#/skills') pageSkills(app);
+    else if ((m = h.match(/^#\/skill\/(.+)$/))) pageSkillDetail(app, m[1]);
+    else if ((m = h.match(/^#\/skill-new\/(.+)$/))) pageSkillNew(app, m[1]);
     else if (h === '#/settings') pageSettings(app);
     else if ((m = h.match(/^#\/p\/(.+)$/))) pageParentCloud(app, m[1]);
     else if ((m = h.match(/^#\/setup\/(.+)$/))) pageSetup(app, m[1]);
